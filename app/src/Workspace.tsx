@@ -12,7 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { ApiError, safeError } from "./api";
-import { cardState, LABELS, type Branch, type Patient } from "./model";
+import { cardState, CATEGORIES, LABELS, type Branch, type Patient } from "./model";
 import { type Source, receivedAt } from "./source";
 import { PrescriptionStore, type CardData } from "./store";
 import { WorkBoard } from "./WorkBoard";
@@ -753,7 +753,7 @@ function Department({
                 <p className="micro">
                   {source.demo
                     ? "Только вымышленные данные; изменения остаются в памяти демо."
-                    : "Отметки выполнения и выписка с отдельным подтверждением. Сами назначения, дозы и расписание не меняются. Права доступа проверяются сервером."}
+                    : "Изменения назначений, отметок и выписка требуют подтверждения. Права доступа проверяются сервером."}
                 </p>
                 {editingPreferenceWarning && (
                   <p className="micro warning">{editingPreferenceWarning}</p>
@@ -1551,7 +1551,7 @@ function Department({
             writeEnabled &&
             source.prescriptions &&
             selection.patient &&
-            ["MEDICATION", "NURSING"].includes(selection.index.chain.type)
+            CATEGORIES.includes(selection.index.chain.type as import("./model").Category)
               ? (action) => {
                   dischargingRef.current = true;
                   setPrescriptionEdit({

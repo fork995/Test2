@@ -19,6 +19,23 @@ const period: Period = {
   warnings: [],
 };
 const patient = () => normalizePatients(rawPatients(1))[0];
+it("keeps all 22 server-provided standard rows, including manual events", () => {
+  const groups: [string, string[]][] = [
+    ["MONITORING", ["Температура", "Пульс", "Дыхание", "СНК", "Сознание", "Вес", "ВСО", "Дегидратация", "Артериальное давление", "Положение тела", "Социальное поведение"]],
+    ["ACTIVITY", ["Аппетит", "Жажда", "Активность", "Прогулка", "Мочеиспускание", "Дефекация", "Рвота"]],
+    ["PROCEDURE", ["Уход за катетерами", "Взятие образцов крови"]],
+    ["NURSING", ["Кормление", "Циркадные ритмы"]],
+  ];
+  const events = new Set(["Мочеиспускание", "Дефекация", "Рвота"]);
+  const raw = groups.flatMap(([type, names]) => names.map((name, i) => ({ id: `${type}-${i}`, name, type, elements: [{ id: `${type}-${i}-element`, color: "yellow", dates: events.has(name) ? { start: T(18, 8) } : {}, results: [] }] })));
+  const indexes = indexChains(normalizeChains(raw));
+  expect(indexes).toHaveLength(22);
+  expect(indexes.filter(x => x.chain.elements[0].start === null)).toHaveLength(19);
+  expect(indexes.filter(x => events.has(x.chain.name)).every(x => x.chain.elements[0].periodicity === null && x.chain.elements[0].start !== null)).toBe(true);
+  const schedule = buildPatientSchedule(indexes, patient(), period, API_SCHEDULE_POLICY);
+  expect(schedule.slots).toHaveLength(0);
+  expect(schedule.tasks).toHaveLength(0);
+});
 const index = (elements: unknown[]) =>
   indexChains(normalizeChains([{ id: "c", name: "Synthetic", elements }]));
 const inactive = (start: unknown = undefined, periodicity: unknown = 1) => ({

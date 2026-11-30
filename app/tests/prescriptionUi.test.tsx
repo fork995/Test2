@@ -84,6 +84,11 @@ function setup() {
     deleteRevision = vi.fn(async () => ({ patient, chains: [chain] }));
   const service = {
     create,
+    activate: vi.fn(async () => ({ patient, chains: [chain] })),
+    recoverActivation: vi.fn(async () => ({ patient, chains: [chain] })),
+    recoverRevision: vi.fn(async () => ({ patient, chains: [chain] })),
+    resume: vi.fn(async () => ({ patient, chains: [chain] })),
+    adjustEnd: vi.fn(async () => ({ patient, chains: [chain] })),
     revise,
     finish,
     deleteChain,

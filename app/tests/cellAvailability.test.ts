@@ -147,7 +147,7 @@ it("parent ends at successor start; fresh GET prevents a stale revision write", 
   ).rejects.toMatchObject({ kind: "Unavailable" });
   expect(sent).toBe(0);
 });
-it("boundary hour uses original first matching revision order", () => {
+it("blocks an ambiguous hour shared by two revisions instead of selecting a possibly wrong owner", () => {
   const c = chain(3);
   c.elements.push({
     ...structuredClone(c.elements[0]),
@@ -155,7 +155,8 @@ it("boundary hour uses original first matching revision order", () => {
     parentId: "revision",
     start: at + H + 30 * 60000,
   });
-  expect(enabledRevision(c, at + H, "UTC")?.id).toBe("revision");
+  expect(enabledRevision(c, at + H, "UTC")).toBeUndefined();
+  expect(cellWriteProblem(target(c, at + H))).not.toBeNull();
   expect(enabledRevision(c, at + 2 * H, "UTC")?.id).toBe("next");
 });
 it("locked, absent and out-of-shift sheets remain unavailable", () => {

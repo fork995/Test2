@@ -141,7 +141,7 @@ export function prescriptionServer(history = false) {
       delete data.at(-1).prescription;
     } else if (method === "POST" && parts.length === 5)
       data.find((c) => c.id === parts[4]).elements.push(body);
-    else if (method === "PATCH" && parts[6] === "finish")
+    else if (method === "PATCH" && ["finish", "adjust-end-date"].includes(parts[6]))
       data
         .find((c) => c.id === parts[4])
         .elements.find((r: any) => r.id === parts[5]).endDate = body.end;

@@ -22,6 +22,7 @@ export interface PrescriptionApi {
     end: string,
     s: AbortSignal,
   ): Promise<void>;
+  adjustEndDate(card: string, chain: string, revision: string, end: string, s: AbortSignal): Promise<void>;
   deleteRevision(
     card: string,
     chain: string,
@@ -118,6 +119,8 @@ export function createPrescriptionApi(
     addRevision: (c, ch, b, s) => send(path(c, ch), "POST", s, b),
     finish: (c, ch, r, end, s) =>
       send(path(c, ch, r) + "/finish", "PATCH", s, { end }),
+    adjustEndDate: (c, ch, r, end, s) =>
+      send(path(c, ch, r) + "/adjust-end-date", "PATCH", s, { end }),
     deleteRevision: (c, ch, r, s) => send(path(c, ch, r), "DELETE", s),
     deleteChain: (c, ch, s) => send(path(c, ch), "DELETE", s),
     close,

@@ -26,14 +26,16 @@ export function enabledRevision(
     });
     intervals.set(chain, ranges);
   }
-  return ranges.find(
+  const matching = ranges.filter(
     ({ start, end, reasons }) =>
       start !== null &&
       Number.isFinite(start) &&
       reasons.length === 0 &&
       start < hour + HOUR &&
       (end === null || hour < end),
-  )?.revision;
+  );
+  // A cell cannot identify one owner when two revisions both intersect it.
+  return matching.length === 1 ? matching[0].revision : undefined;
 }
 
 export function revisionEnabled(

@@ -201,6 +201,15 @@ export function Details({
       {onManage && (
         <details className="prescription-actions">
           <summary>Действия с назначением</summary>
+          {index.chain.elements.length === 1 && index.chain.elements[0].start === null && !index.chain.elements[0].rawStart && !index.chain.elements[0].rawEnd && !index.chain.elements[0].results.length && !index.chain.elements[0].parentId && (
+            <button className="secondary small" onClick={() => onManage("activate")}>Активировать</button>
+          )}
+          {index.chain.elements.at(-1)?.start != null && index.chain.elements.at(-1)?.end != null && index.chain.elements.at(-1)!.end! <= Date.now() && (
+            <button className="secondary small" onClick={() => onManage("resume")}>Возобновить</button>
+          )}
+          {index.chain.elements.at(-1)?.start != null && index.chain.elements.at(-1)?.end != null && (
+            <button className="secondary small" onClick={() => onManage("adjustEnd")}>Изменить дату прекращения</button>
+          )}
           <button
             className="secondary small"
             disabled={

@@ -46,6 +46,76 @@ async function setup(history = false) {
   service.setEnabled(true);
   return { server, source, patient, chains, service };
 }
+it("activates only an empty inactive chain with a verified DELETE and POST", async () => {
+  const f = await setup();
+  f.server.data[0].type = "NURSING";
+  f.server.data[0].elements[0].dates = {};
+  f.server.data[0].elements[0].specifics = undefined;
+  const chain = (await f.source.chains(f.patient.cardId, undefined, true))[0];
+  const receipt = await f.service.activate(f.patient, chain, { ...draft("NURSING"), name: chain.name, periodicity: 4 });
+  expect(f.server.calls.filter((c) => c.method !== "GET").map((c) => c.method)).toEqual(["DELETE", "POST"]);
+  expect(receipt.chains.filter((c) => c.name === chain.name && c.type === "NURSING")).toHaveLength(1);
+  expect(receipt.chains.find((c) => c.type === "NURSING")?.elements[0].periodicity).toBe(4);
+});
+it("reports partial activation and retains server snapshot when POST fails", async () => {
+  const f = await setup();
+  f.server.data[0].type = "NURSING";
+  f.server.data[0].elements[0].dates = {};
+  const chain = (await f.source.chains(f.patient.cardId, undefined, true))[0];
+  f.server.failure.set("create", 500);
+  await expect(f.service.activate(f.patient, chain, { ...draft("NURSING"), name: chain.name, periodicity: 0 })).rejects.toMatchObject({ kind: "PartialActivationRecoverable", snapshot: expect.any(Array) });
+  expect(f.server.data.some((c) => c.id === chain.id)).toBe(false);
+  f.server.failure.delete("create");
+  const recovered = await f.service.recoverActivation(f.patient);
+  expect(recovered.chains.filter(c => c.type === "NURSING")).toHaveLength(1);
+  const posts = f.server.calls.filter(c => c.method === "POST");
+  expect(posts).toHaveLength(2);
+  expect(posts[0].body.id).toBe(posts[1].body.id);
+});
+it("does not retry activation after an uncertain network response", async () => {
+  const f = await setup();
+  f.server.data[0].type = "NURSING";
+  f.server.data[0].elements[0].dates = {};
+  const chain = (await f.source.chains(f.patient.cardId, undefined, true))[0];
+  f.server.failure.set("create", 999);
+  await expect(f.service.activate(f.patient, chain, { ...draft("NURSING"), name: chain.name, periodicity: 4 })).rejects.toMatchObject({ kind: "PartialActivation" });
+  await expect(f.service.recoverActivation(f.patient)).rejects.toMatchObject({ kind: "Unavailable" });
+  expect(f.server.calls.filter(c => c.method === "POST")).toHaveLength(1);
+});
+it("refuses recovery when another user changed the chain list", async () => {
+  const f = await setup();
+  f.server.data[0].type = "NURSING";
+  f.server.data[0].elements[0].dates = {};
+  const chain = (await f.source.chains(f.patient.cardId, undefined, true))[0];
+  f.server.failure.set("create", 500);
+  await expect(f.service.activate(f.patient, chain, { ...draft("NURSING"), name: chain.name, periodicity: 4 })).rejects.toMatchObject({ kind: "PartialActivationRecoverable" });
+  f.server.data[0].name = "Изменено другим пользователем";
+  f.server.failure.delete("create");
+  await expect(f.service.recoverActivation(f.patient)).rejects.toMatchObject({ kind: "Conflict" });
+  expect(f.server.calls.filter(c => c.method === "POST")).toHaveLength(1);
+});
+it("can safely continue activation when the intermediate read failed", async () => {
+  const f = await setup();
+  f.server.data[0].type = "NURSING";
+  f.server.data[0].elements[0].dates = {};
+  const chain = (await f.source.chains(f.patient.cardId, undefined, true))[0];
+  f.server.readFail = true;
+  await expect(f.service.activate(f.patient, chain, { ...draft("NURSING"), name: chain.name, periodicity: 4 })).rejects.toMatchObject({ kind: "PartialActivationRecoverable" });
+  expect(f.server.calls.filter(c => c.method === "POST")).toHaveLength(0);
+  f.server.readFail = false;
+  const recovered = await f.service.recoverActivation(f.patient);
+  expect(recovered.chains.filter(c => c.type === "NURSING")).toHaveLength(1);
+});
+it("can safely continue revision when the intermediate read failed", async () => {
+  const f = await setup(true);
+  f.server.readFail = true;
+  await expect(f.service.revise(f.patient, f.chains[0], { ...draft(), name: f.chains[0].name })).rejects.toMatchObject({ kind: "PartialRecoverable" });
+  expect(f.server.calls.filter(c => c.method === "POST")).toHaveLength(0);
+  f.server.readFail = false;
+  const recovered = await f.service.recoverRevision(f.patient);
+  expect(recovered.chains[0].elements).toHaveLength(2);
+  expect(recovered.chains[0].elements[0].results).toEqual(f.chains[0].elements[0].results);
+});
 for (const type of ["MEDICATION", "NURSING"] as const)
   it(`creates ${type}, UUIDv7 IDs, empty results, exact GET verification; other history preserved`, async () => {
     const f = await setup(),
@@ -143,6 +213,39 @@ it("finish sends exact end, verifies GET, leaves result history and changes over
   expect(summary(updated).scheduled).toBe(0);
   expect(r.chains[1]).toEqual(f.chains[1]);
 });
+it("adjusts a stopped revision end and preserves its results", async () => {
+  const f = await setup(true);
+  const stopped = await f.service.finish(f.patient, f.chains[0], start, zone);
+  const changed = await f.service.adjustEnd(f.patient, stopped.chains[0], "2026-10-19T14:00:00.000Z", zone);
+  expect(f.server.calls.find(c => c.path.endsWith("/adjust-end-date"))?.body).toEqual({ end: "2026-10-19T14:00:00.000Z" });
+  expect(changed.chains[0].elements[0].results).toEqual(f.chains[0].elements[0].results);
+  expect(changed.chains[0].elements[0].end).toBe(Date.parse("2026-10-19T14:00:00Z"));
+});
+it("resumes a stopped chain by adding a child without changing history", async () => {
+  const f = await setup(true);
+  const stopped = await f.service.finish(f.patient, f.chains[0], start, zone);
+  vi.setSystemTime(Date.parse("2026-10-19T13:30:00Z"));
+  const resumed = await f.service.resume(f.patient, stopped.chains[0], {
+    ...draft(), name: f.chains[0].name, start: "2026-10-19T14:00:00.000Z",
+  });
+  const chain = resumed.chains[0];
+  expect(chain.id).toBe(f.chains[0].id);
+  expect(chain.elements).toHaveLength(2);
+  expect(chain.elements[1].parentId).toBe(chain.elements[0].id);
+  expect(chain.elements[0].results).toEqual(f.chains[0].elements[0].results);
+  expect(f.server.calls.filter(c => c.method === "DELETE")).toHaveLength(0);
+});
+it("never mutates a chain whose historical revisions are returned out of order", async () => {
+  const f = await setup(true);
+  const stopped = await f.service.finish(f.patient, f.chains[0], start, zone);
+  vi.setSystemTime(Date.parse("2026-10-19T13:30:00Z"));
+  await f.service.resume(f.patient, stopped.chains[0], { ...draft(), name: f.chains[0].name, start: "2026-10-19T14:00:00.000Z" });
+  f.server.data[0].elements.reverse();
+  const reordered = (await f.source.chains(f.patient.cardId, undefined, true))[0];
+  const writes = f.server.calls.filter(c => c.method !== "GET").length;
+  await expect(f.service.finish(f.patient, reordered, "2026-10-19T15:00:00.000Z", zone)).rejects.toMatchObject({ kind: "Unavailable" });
+  expect(f.server.calls.filter(c => c.method !== "GET")).toHaveLength(writes);
+});
 it("deletes last revision only, leaves prior revision closed and its history intact", async () => {
   const f = await setup(true),
     r = await f.service.revise(f.patient, f.chains[0], {
@@ -183,7 +286,7 @@ it("partial failure after PATCH re-reads and exposes the actually stopped revisi
     });
     throw Error("Expected rejection");
   } catch (e: any) {
-    expect(e.kind).toBe("Partial");
+    expect(e.kind).toBe("PartialRecoverable");
     expect(e.snapshot[0].elements).toHaveLength(1);
     expect(e.snapshot[0].elements[0].end).toBe(Date.parse(start));
     expect(e.snapshot[0].elements[0].results).toEqual(
@@ -192,6 +295,12 @@ it("partial failure after PATCH re-reads and exposes the actually stopped revisi
   }
   expect(f.server.calls.at(-1)?.method).toBe("GET");
   expect(f.server.calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  f.server.failure.delete("revision");
+  const recovered = await f.service.recoverRevision(f.patient);
+  expect(recovered.chains[0].elements).toHaveLength(2);
+  expect(recovered.chains[0].elements[0].results).toEqual(f.chains[0].elements[0].results);
+  const posts = f.server.calls.filter(c => c.method === "POST");
+  expect(posts[0].body.id).toBe(posts[1].body.id);
 });
 it("PATCH failure sends no POST and re-reads server", async () => {
   const f = await setup();
@@ -312,21 +421,25 @@ it("transport uses only six confirmed paths/methods, omits DELETE body, stops at
   );
   await api.addRevision("record", "chain", p, s);
   await api.finish("record", "chain", p.id, start, s);
+  await api.adjustEndDate("record", "chain", p.id, start, s);
   await api.deleteRevision("record", "chain", p.id, s);
   await api.deleteChain("record", "chain", s);
   expect(calls.map((c) => c.o.method)).toEqual([
     "POST",
     "POST",
     "PATCH",
+    "PATCH",
     "DELETE",
     "DELETE",
   ]);
-  expect(calls[3].o.body).toBeUndefined();
+  expect(calls[3].u).toContain(`/prescription-chains/chain/${p.id}/adjust-end-date`);
+  expect(JSON.parse(calls[3].o.body)).toEqual({ end: start });
+  expect(calls[4].o.body).toBeUndefined();
   expect(
     calls.every((c) => c.o.credentials === "omit" && c.o.redirect === "error"),
   ).toBe(true);
   expect(() => api.deleteChain("../bad", "chain", s)).toThrow();
-  expect(calls).toHaveLength(5);
+  expect(calls).toHaveLength(6);
   api.close();
   await expect(
     api.create(

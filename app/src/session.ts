@@ -350,6 +350,14 @@ export function createDemoSession(big = false): Source {
       current.rawEnd = end;
       current.endSource = "endDate";
     },
+    async adjustEndDate(card, chain, id, end, signal) {
+      check(signal);
+      const current = cards.get(card)?.find((c) => c.id === chain)?.elements.find((r) => r.id === id);
+      if (!current) throw new ApiError("InvalidResponse");
+      current.end = instant(end);
+      current.rawEnd = end;
+      current.endSource = "endDate";
+    },
     async deleteRevision(card, chain, id, signal) {
       check(signal);
       const current = cards.get(card)?.find((c) => c.id === chain);

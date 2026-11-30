@@ -78,7 +78,7 @@ export function PrescriptionDialog({
     [instruction, setInstruction] = useState(last?.instruction ?? ""),
     [color, setColor] = useState(last ? last.color : "yellow");
   const [periodKind, setPeriodKind] = useState(
-      last
+      last && action !== "activate"
         ? last.periodicity == null
           ? "manual"
           : last.periodicity === 0
@@ -89,11 +89,14 @@ export function PrescriptionDialog({
     [period, setPeriod] = useState(String(last?.periodicity ?? ""));
   const [time, setTime] = useState(() => {
     const n =
-      action === "create"
+      action === "adjustEnd" && last?.end != null
+        ? last.end
+        : action === "create"
         ? hourStart(Date.now(), zone)
         : Math.max(
             hourStart(Date.now(), zone) + HOUR,
             last ? (earliestRevisionEnd(last, zone) ?? 0) : 0,
+            action === "resume" ? (last?.end ?? 0) : 0,
           );
     return `${dayKey(n, zone)}T${formatTime(n, zone)}`;
   });
@@ -120,7 +123,7 @@ export function PrescriptionDialog({
     ),
     [prepared, setPrepared] = useState(String(obj(s.solvent).volume ?? "")),
     [cri, setCri] = useState(!!du.time),
-    [planned, setPlanned] = useState(last ? last.periodicity != null : true),
+    [planned, setPlanned] = useState(last && action !== "activate" ? last.periodicity != null : true),
     [scarceMode, setScarceMode] = useState("rate"),
     [infusionRate, setInfusionRate] = useState(""),
     [dehydration, setDehydration] = useState(""),
@@ -142,6 +145,7 @@ export function PrescriptionDialog({
   const previousSchedule = useRef({ kind: periodKind, period });
   const [busy, setBusy] = useState(false),
     [blocked, setBlocked] = useState(false),
+    [canRecover, setCanRecover] = useState(false),
     [error, setError] = useState(""),
     [confirmed, setConfirmed] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null),
@@ -156,7 +160,7 @@ export function PrescriptionDialog({
       previous?.focus();
     };
   }, []);
-  const editing = action === "create" || action === "revise",
+  const editing = action === "create" || action === "revise" || action === "activate" || action === "resume",
     deleting = action === "deleteChain" || action === "deleteRevision";
   const at = zonedStart(time.slice(0, 10), time.slice(11, 16), zone);
   const { weightKg: _oldWeight, ...unchangedSpecifics } = s;
@@ -220,9 +224,9 @@ export function PrescriptionDialog({
         : {}),
     zone,
   };
-  const minimum = last ? earliestRevisionEnd(last, zone) : null;
+  const minimum = action === "resume" ? (last?.end ?? null) : last ? earliestRevisionEnd(last, zone) : null;
   const boundaryProblem =
-    chain &&
+    chain && action !== "activate" &&
     !deleting &&
     (at === null ||
       minimum === null ||
@@ -252,8 +256,14 @@ export function PrescriptionDialog({
   const title =
     action === "create"
       ? "Новое назначение"
+      : action === "activate"
+        ? `Активировать ${chain?.name ?? ""}`
+      : action === "resume"
+        ? `Возобновить ${chain?.name ?? ""}`
       : action === "revise"
-        ? "Изменить параметры"
+        ? `Корректировать ${chain?.name ?? ""}`
+        : action === "adjustEnd"
+          ? `Изменить дату прекращения ${chain?.name ?? ""}`
         : action === "finish"
           ? "Завершить действие"
           : action === "deleteRevision"
@@ -326,6 +336,10 @@ export function PrescriptionDialog({
       const receipt =
         action === "create"
           ? await service.create(patient, draft)
+          : action === "activate"
+            ? await service.activate(patient, chain!, draft)
+          : action === "resume"
+            ? await service.resume(patient, chain!, draft)
           : action === "revise"
             ? await service.revise(patient, chain!, draft)
             : action === "finish"
@@ -335,6 +349,8 @@ export function PrescriptionDialog({
                   new Date(at!).toISOString(),
                   zone,
                 )
+              : action === "adjustEnd"
+                ? await service.adjustEnd(patient, chain!, new Date(at!).toISOString(), zone)
               : action === "deleteRevision"
                 ? await service.deleteRevision(patient, chain!)
                 : await service.deleteChain(patient, chain!);
@@ -347,12 +363,31 @@ export function PrescriptionDialog({
         return;
       }
       if (e instanceof PrescriptionError && e.snapshot) onSnapshot(e.snapshot);
+      setCanRecover(e instanceof PrescriptionError && (e.kind === "PartialActivationRecoverable" || e.kind === "PartialRecoverable"));
       setError(prescriptionError(e));
       if (
         e instanceof PrescriptionError &&
-        ["Partial", "Unverified", "Conflict"].includes(e.kind)
+        ["Partial", "PartialActivation", "PartialRecoverable", "PartialActivationRecoverable", "Unverified", "Conflict"].includes(e.kind)
       )
         setBlocked(true);
+    } finally {
+      sending.current = false;
+      if (live.current) setBusy(false);
+    }
+  }
+  async function recover() {
+    if (sending.current || !canRecover) return;
+    sending.current = true;
+    setBusy(true);
+    setCanRecover(false);
+    try {
+      const receipt = action === "revise" ? await service.recoverRevision(patient) : await service.recoverActivation(patient);
+      if (live.current) onSaved(receipt);
+    } catch (e) {
+      if (!live.current) return;
+      if (e instanceof PrescriptionError && e.snapshot) onSnapshot(e.snapshot);
+      setError(prescriptionError(e));
+      setCanRecover(e instanceof PrescriptionError && (e.kind === "PartialActivationRecoverable" || e.kind === "PartialRecoverable"));
     } finally {
       sending.current = false;
       if (live.current) setBusy(false);
@@ -406,7 +441,7 @@ export function PrescriptionDialog({
                       ? "Проверьте фактическое состояние назначения. Повторная отправка из этого окна заблокирована."
                       : action === "revise"
                         ? "Текущая редакция завершится, затем будет создана новая. История отметок сохранится."
-                        : "Назначение перестанет действовать с выбранного времени. История отметок сохранится."}
+                        : action === "resume" ? "Будет добавлена новая редакция. История отметок сохранится." : action === "activate" ? "Пустая неактивная строка будет заменена активным назначением." : "Назначение перестанет действовать с выбранного времени. История отметок сохранится."}
                   </p>
                 </>
               )}
@@ -452,14 +487,14 @@ export function PrescriptionDialog({
                       </select>
                     </label>
                   )}
-                  <PrescriptionAutocomplete
+                  {action !== "activate" && <PrescriptionAutocomplete
                     label="Название назначения"
                     value={name}
                     onChange={setName}
                     options={nameHints(type, name)}
                     disabled={!!chain || busy || blocked}
-                  />
-                  {type === "ACTIVITY" && (
+                  />}
+                  {type === "ACTIVITY" && action !== "activate" && (
                     <label className="prescription-toggle">
                       <input
                         type="checkbox"
@@ -753,10 +788,10 @@ export function PrescriptionDialog({
               )}
               {!deleting ? (
                 <label>
-                  {action === "finish" ? "Завершить с" : "Начало действия"}
+                  {action === "finish" || action === "adjustEnd" ? "Завершить с" : "Начало действия"}
                   <input
                     aria-label={
-                      action === "finish" ? "Завершить с" : "Начало действия"
+                      action === "finish" || action === "adjustEnd" ? "Завершить с" : "Начало действия"
                     }
                     type="datetime-local"
                     step="60"
@@ -766,11 +801,11 @@ export function PrescriptionDialog({
                   />
                   <span className="micro">
                     {zone}
-                    {chain && (
+                    {chain && action !== "activate" && (
                       <>
                         {" "}
                         · не ранее{" "}
-                        {formatStamp(earliestRevisionEnd(last!, zone), zone)}
+                        {formatStamp(minimum, zone)}
                       </>
                     )}
                   </span>
@@ -790,8 +825,8 @@ export function PrescriptionDialog({
                         required
                       >
                         <option value="">Выберите</option>
-                        <option value="manual">По необходимости</option>
-                        <option value="once">Однократно</option>
+                        {action !== "activate" && <option value="manual">По необходимости</option>}
+                        <option value="once">{action === "activate" ? "Нет" : "Однократно"}</option>
                         <option value="periodic">Каждые N часов</option>
                       </select>
                     </label>
@@ -837,6 +872,8 @@ export function PrescriptionDialog({
           </p>
         )}
         <footer className="sheet-actions">
+          {blocked && confirmed && <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmed(false)}>Показать введённые параметры</button>}
+          {canRecover && <button type="button" className="primary" disabled={busy} onClick={recover}>Проверить и восстановить</button>}
           <button
             type="button"
             className="secondary"
@@ -856,7 +893,7 @@ export function PrescriptionDialog({
                 ? "Подтвердить"
                 : action === "create"
                   ? "Создать назначение"
-                  : "Продолжить"}
+                  : action === "activate" ? "Применить" : "Продолжить"}
           </button>
         </footer>
       </form>

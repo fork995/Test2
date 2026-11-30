@@ -276,6 +276,20 @@ it("blocks deletion with history and deletion of sole revision without mutation"
   ).rejects.toMatchObject({ kind: "History" });
   expect(f.server.calls.every((c) => c.method === "GET")).toBe(true);
 });
+it("deletes a chain with history only after explicit acknowledgement", async () => {
+  const f = await setup(true);
+  await expect(f.service.deleteChain(f.patient, f.chains[0])).rejects.toMatchObject({ kind: "History" });
+  expect(f.server.calls.filter(c => c.method === "DELETE")).toHaveLength(0);
+  const receipt = await f.service.deleteChain(f.patient, f.chains[0], true);
+  expect(receipt.chains.some(c => c.id === f.chains[0].id)).toBe(false);
+  expect(receipt.chains[0].elements[0].results).toEqual(f.chains[1].elements[0].results);
+});
+it("does not delete acknowledged history on a locked sheet", async () => {
+  const f = await setup(true);
+  f.server.rawPatient.card.treatment.sheets[0].locked = true;
+  await expect(f.service.deleteChain(f.patient, f.chains[0], true)).rejects.toMatchObject({ kind: "Unavailable" });
+  expect(f.server.calls.filter(c => c.method === "DELETE")).toHaveLength(0);
+});
 it("partial failure after PATCH re-reads and exposes the actually stopped revision; never reports success", async () => {
   const f = await setup(true);
   f.server.failure.set("revision", 500);

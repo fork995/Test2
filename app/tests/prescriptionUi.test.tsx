@@ -198,7 +198,7 @@ it("delete confirmation can be cancelled with zero requests", async () => {
   expect(f.close).toHaveBeenCalledOnce();
   expect(f.deleteChain).not.toHaveBeenCalled();
 });
-it("history blocks whole-chain deletion before confirmation", async () => {
+it("history requires a separate explicit acknowledgement before deletion", async () => {
   const f = setup();
   f.chain.elements[0].results = [
     {
@@ -213,8 +213,15 @@ it("history blocks whole-chain deletion before confirmation", async () => {
     },
   ];
   await render(f, "deleteChain");
-  expect(button("Продолжить").disabled).toBe(true);
+  await click(button("Продолжить"));
+  expect(button("Подтвердить").disabled).toBe(true);
+  expect(box.textContent).toContain("всеми отметками и историей");
   expect(f.deleteChain).not.toHaveBeenCalled();
+  const checkbox = box.querySelector('input[type="checkbox"]')!;
+  await click(checkbox);
+  expect(button("Подтвердить").disabled).toBe(false);
+  await click(button("Подтвердить"));
+  expect(f.deleteChain).toHaveBeenCalledWith(f.patient, f.chain, true);
 });
 it("partial error adopts read-back snapshot, stays open, blocks blind retry", async () => {
   const f = setup(),

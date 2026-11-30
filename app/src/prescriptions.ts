@@ -265,13 +265,14 @@ const chainsState = (chains: Chain[]) =>
 export function deletionProblem(
   chain: Chain,
   revisionOnly = false,
+  allowHistory = false,
 ): string | null {
   const last = chain.elements.at(-1);
   if (
     !last ||
     (revisionOnly && chain.elements.length < 2) ||
     (revisionOnly && chain.elements.some((r) => r.parentId === last.id)) ||
-    (revisionOnly ? [last] : chain.elements).some((r) => r.results.length > 0)
+    (revisionOnly ? [last] : chain.elements).some((r) => r.results.length > 0 && (revisionOnly || !allowHistory || r.start === null || r.results.some(result => result.at === null)))
   )
     return "Удаление недоступно: есть отметки или удаляется не последняя редакция.";
   return null;
@@ -306,7 +307,7 @@ export interface PrescriptionService {
   ): Promise<PrescriptionReceipt>;
   adjustEnd(patient: Patient, chain: Chain, end: string, zone: string): Promise<PrescriptionReceipt>;
   deleteRevision(patient: Patient, chain: Chain): Promise<PrescriptionReceipt>;
-  deleteChain(patient: Patient, chain: Chain): Promise<PrescriptionReceipt>;
+  deleteChain(patient: Patient, chain: Chain, confirmHistory?: boolean): Promise<PrescriptionReceipt>;
   close(): void;
 }
 export function createPrescriptionService(
@@ -326,6 +327,7 @@ export function createPrescriptionService(
     draft?: PrescriptionDraft,
     end?: string,
     zone = "Europe/Moscow",
+    confirmHistory = false,
   ): Promise<PrescriptionReceipt> {
     if (closed || !enabled) throw new PrescriptionError("Disabled");
     if (busy) throw new PrescriptionError("Busy");
@@ -424,10 +426,15 @@ export function createPrescriptionService(
       )
         throw new PrescriptionError("Invalid");
       if (action.startsWith("delete")) {
-        if (deletionProblem(chain!, action === "deleteRevision"))
+        if (deletionProblem(chain!, action === "deleteRevision", action === "deleteChain" && confirmHistory))
           throw new PrescriptionError("History");
         const affected =
           action === "deleteRevision" ? [last!] : chain!.elements;
+        if (affected.some((r) => r.results.some((result) => {
+          if (result.at === null) return true;
+          const resultSheets = freshPatient.sheets.filter((s) => s.start <= result.at! && result.at! < s.end);
+          return resultSheets.length !== 1 || resultSheets[0].source !== "direct" || resultSheets[0].locked !== false;
+        }))) throw new PrescriptionError("History");
         if (
           affected.some(
             (r) =>
@@ -672,7 +679,7 @@ export function createPrescriptionService(
     finish: (p, c, e, z) => change(p, "finish", c, undefined, e, z),
     adjustEnd: (p, c, e, z) => change(p, "adjustEnd", c, undefined, e, z),
     deleteRevision: (p, c) => change(p, "deleteRevision", c),
-    deleteChain: (p, c) => change(p, "deleteChain", c),
+    deleteChain: (p, c, confirmHistory = false) => change(p, "deleteChain", c, undefined, undefined, undefined, confirmHistory),
     close() {
       closed = true;
       enabled = false;

@@ -146,6 +146,7 @@ export function PrescriptionDialog({
   const [busy, setBusy] = useState(false),
     [blocked, setBlocked] = useState(false),
     [canRecover, setCanRecover] = useState(false),
+    [confirmHistory, setConfirmHistory] = useState(false),
     [error, setError] = useState(""),
     [confirmed, setConfirmed] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null),
@@ -162,6 +163,7 @@ export function PrescriptionDialog({
   }, []);
   const editing = action === "create" || action === "revise" || action === "activate" || action === "resume",
     deleting = action === "deleteChain" || action === "deleteRevision";
+  const deletesHistory = action === "deleteChain" && !!chain?.elements.some(r => r.results.length > 0);
   const at = zonedStart(time.slice(0, 10), time.slice(11, 16), zone);
   const { weightKg: _oldWeight, ...unchangedSpecifics } = s;
   const specifics = {
@@ -236,7 +238,7 @@ export function PrescriptionDialog({
       : null;
   const problem =
     deleting && chain
-      ? deletionProblem(chain, action === "deleteRevision")
+      ? deletionProblem(chain, action === "deleteRevision", action === "deleteChain")
       : at === null
         ? "Проверьте дату и время в выбранном часовом поясе."
         : boundaryProblem
@@ -325,6 +327,7 @@ export function PrescriptionDialog({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (sending.current || blocked || problem) return;
+    if (confirmed && deletesHistory && !confirmHistory) return;
     if (action !== "create" && !confirmed) {
       setConfirmed(true);
       return;
@@ -353,7 +356,7 @@ export function PrescriptionDialog({
                 ? await service.adjustEnd(patient, chain!, new Date(at!).toISOString(), zone)
               : action === "deleteRevision"
                 ? await service.deleteRevision(patient, chain!)
-                : await service.deleteChain(patient, chain!);
+                : await service.deleteChain(patient, chain!, confirmHistory);
       if (live.current) onSaved(receipt);
     } catch (e) {
       if (!live.current) return;
@@ -426,11 +429,14 @@ export function PrescriptionDialog({
               <h3>{chain?.name}</h3>
               <p>{patient.name}</p>
               {deleting ? (
+                <>
                 <p>
                   {action === "deleteRevision"
                     ? "Будет удалена только последняя редакция без отметок. Предыдущие редакции сохранятся."
-                    : "Будет удалена вся цепочка назначения. Это действие не удаляет пациента."}
+                    : deletesHistory ? "Будет удалена вся цепочка вместе со всеми отметками и историей назначения. Восстановление не гарантируется." : "Будет удалена вся цепочка назначения. Это действие не удаляет пациента."}
                 </p>
+                {deletesHistory && <label className="checkbox"><input type="checkbox" checked={confirmHistory} onChange={e => setConfirmHistory(e.target.checked)} /> Я понимаю, что история и отметки будут удалены</label>}
+                </>
               ) : (
                 <>
                   <p>
@@ -885,7 +891,7 @@ export function PrescriptionDialog({
           <button
             type="submit"
             className={deleting ? "danger" : "primary"}
-            disabled={busy || blocked || !!problem}
+            disabled={busy || blocked || !!problem || (confirmed && deletesHistory && !confirmHistory)}
           >
             {busy
               ? "Проверка…"

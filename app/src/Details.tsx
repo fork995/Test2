@@ -241,15 +241,14 @@ export function Details({
           )}
           <button
             className="quiet small danger-text"
-            disabled={!!deletionProblem(index.chain)}
+            disabled={!!deletionProblem(index.chain, false, true)}
             onClick={() => onManage("deleteChain")}
           >
             Удалить назначение
           </button>
-          {deletionProblem(index.chain) && (
+          {deletionProblem(index.chain, false, true) && (
             <p className="micro">
-              Назначение с отметками нельзя удалить целиком. История сохранится
-              при завершении действия.
+              Удаление недоступно: состояние истории не подтверждено.
             </p>
           )}
         </details>

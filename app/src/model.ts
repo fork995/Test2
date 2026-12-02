@@ -30,19 +30,61 @@ export type Obj = Record<string, unknown>;
 export interface Department {
   id: string;
   name: string;
+  creationDate?: string;
 }
 export interface Branch {
   id: string;
   name: string;
   workShiftStart: string;
+  creationDate?: string;
   departments: Department[];
 }
 export interface Sheet {
   id: string;
   start: number;
   end: number;
+  creationDate?: string;
   source: "direct" | "alias";
   locked?: boolean;
+}
+export interface PatientEditable {
+  id: string;
+  name: string;
+  gender: string;
+  severity: string;
+  weightKg: number | null;
+  age: { years: number; months: number; days: number };
+  species: string;
+  breed: string;
+  castrated: boolean;
+  cageNumber: string | null;
+  owner: {
+    name: string | null;
+    surname: string | null;
+    patronymic: string | null;
+    email: string | null;
+  };
+  card: {
+    id: string;
+    status: string;
+    hospital: string;
+    number: string | null;
+    diagnoses: string[];
+    allergies: string | null;
+    treatment: {
+      start: string;
+      end?: string;
+      sheets: Array<{
+        id: string;
+        start: string;
+        end: string;
+        locked: boolean;
+        creationDate: string;
+      }>;
+    };
+    creationDate: string;
+  };
+  creationDate: string;
 }
 export interface Patient {
   id: string;
@@ -63,6 +105,7 @@ export interface Patient {
   treatmentEnd?: number | null;
   photo?: string;
   ownerName?: string;
+  editable?: PatientEditable;
 }
 export interface Result {
   id: string;
@@ -169,12 +212,14 @@ export function normalizeBranches(raw: unknown[]): Branch[] {
       id: text(o.id),
       name: text(o.name) || "Филиал без названия",
       workShiftStart: text(o.workShiftStart),
+      creationDate: text(o.creationDate),
       departments: list(o.departments)
         .map(obj)
         .filter((d) => text(d.id))
         .map((d) => ({
           id: text(d.id),
           name: text(d.name) || "Отделение без названия",
+          creationDate: text(d.creationDate),
         })),
     }));
 }
@@ -197,6 +242,7 @@ export function normalizePatients(raw: unknown[]): Patient[] {
                   id: text(s.id) || `sheet-${i}`,
                   start,
                   end,
+                  creationDate: text(s.creationDate),
                   locked:
                     s.locked === undefined
                       ? false
@@ -211,7 +257,7 @@ export function normalizePatients(raw: unknown[]): Patient[] {
             : [];
         })
         .sort((a, b) => a.start - b.start);
-      return {
+      const patient: Patient = {
         id: text(o.id),
         name: text(o.name) || "Без клички",
         species: describe(o.species),
@@ -230,7 +276,7 @@ export function normalizePatients(raw: unknown[]): Patient[] {
         treatmentStart: instant(obj(obj(card.treatment).duration).start),
         admissionStart: instant(obj(card.treatment).start),
         treatmentEnd: instant(obj(card.treatment).end),
-        photo: text(o.photo),
+        photo: text(o.photo) || text(obj(o.photo).url),
         ownerName: [
           obj(o.owner).surname,
           obj(o.owner).name,
@@ -240,7 +286,85 @@ export function normalizePatients(raw: unknown[]): Patient[] {
           .map((v) => v.trim())
           .join(" "),
       };
+      const editable = patientEditable(o, card);
+      if (editable)
+        Object.defineProperty(patient, "editable", {
+          value: editable,
+          enumerable: false,
+          configurable: false,
+          writable: false,
+        });
+      return patient;
     });
+}
+
+function finiteInteger(value: unknown): number {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : 0;
+}
+
+/** Confirmed production patient DTO fields. Photo is deliberately excluded. */
+function patientEditable(o: Obj, card: Obj): PatientEditable | undefined {
+  const id = text(o.id),
+    cardId = text(card.id),
+    treatment = obj(card.treatment),
+    rawSheets = list(treatment.sheets).map(obj),
+    age = obj(o.age),
+    owner = obj(o.owner);
+  if (!id || !cardId) return undefined;
+  const sheets = rawSheets.flatMap((sheet) => {
+    const dates = obj(sheet.dates),
+      start = text(sheet.start ?? dates.start ?? sheet.startDate),
+      end = text(sheet.end ?? sheet.endDate ?? dates.end),
+      sheetId = text(sheet.id);
+    return sheetId && instant(start) !== null && instant(end) !== null
+      ? [{
+          id: sheetId,
+          start,
+          end,
+          locked: sheet.locked === true,
+          creationDate: text(sheet.creationDate),
+        }]
+      : [];
+  });
+  const weight = Number(o.weightKg);
+  return {
+    id,
+    name: text(o.name),
+    gender: describe(o.gender),
+    severity: describe(o.severity),
+    weightKg: Number.isFinite(weight) ? weight : null,
+    age: {
+      years: finiteInteger(age.years),
+      months: finiteInteger(age.months),
+      days: finiteInteger(age.days),
+    },
+    species: describe(o.species),
+    breed: describe(o.breed),
+    castrated: o.castrated === true,
+    cageNumber: text(o.cageNumber) || null,
+    owner: {
+      name: text(owner.name) || null,
+      surname: text(owner.surname) || null,
+      patronymic: text(owner.patronymic) || null,
+      email: text(owner.email) || null,
+    },
+    card: {
+      id: cardId,
+      status: text(card.status),
+      hospital: describe(card.hospital),
+      number: text(card.number) || null,
+      diagnoses: list(card.diagnoses).map(describe).filter(Boolean),
+      allergies: describe(card.allergies) || null,
+      treatment: {
+        start: text(treatment.start),
+        ...(text(treatment.end) ? { end: text(treatment.end) } : {}),
+        sheets,
+      },
+      creationDate: text(card.creationDate),
+    },
+    creationDate: text(o.creationDate),
+  };
 }
 // Only ACTIVE is treated as confirmed. Unknown status remains visible with a warning/filter choice.
 export function cardState(p: Patient): "active" | "inactive" | "unknown" {

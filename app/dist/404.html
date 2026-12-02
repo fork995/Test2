@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <title>Переход в Test3</title>
+    <script>
+      (function () {
+        var parts = location.pathname.split("/").filter(Boolean);
+        var base = location.hostname.endsWith("github.io") && parts.length ? "/" + parts[0] : "";
+        var route = location.pathname.slice(base.length) + location.search + location.hash;
+        if (!route.startsWith("/") || route.startsWith("//")) route = "/patients";
+        location.replace(base + "/?__route=" + encodeURIComponent(route));
+      })();
+    </script>
+  </head>
+  <body>Открываем приложение…</body>
+</html>

@@ -24,6 +24,8 @@ export interface ArchiveQuery {
   dateField: "start" | "end";
   from: string;
   to: string;
+  patientId?: string;
+  departmentId?: string;
 }
 export const emptyArchiveQuery = (): ArchiveQuery => ({
   search: "",
@@ -87,6 +89,8 @@ export function archivePredicate(
   const needle = folded(q.search),
     department = folded(q.department);
   return (r) =>
+    (!q.patientId || r.patientId === q.patientId) &&
+    (!q.departmentId || r.departmentId === q.departmentId) &&
     (!needle ||
       [r.name, r.owner, r.number].some((v) => folded(v).includes(needle))) &&
     (!q.result || r.result === q.result) &&

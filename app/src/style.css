@@ -2467,7 +2467,60 @@ a {
   background: transparent;
   color: #f0f6f3;
   text-align: left;
+  text-decoration: none;
+  cursor: pointer;
 }
+
+.archive-row {
+  display: block;
+  width: 100%;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.patient-severity-control,
+.treatment-sheets,
+.branch-settings {
+  display: grid;
+  gap: 12px;
+}
+.patient-severity-control > div,
+.treatment-sheets .section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.patient-severity-control h2,
+.treatment-sheets h2,
+.branch-settings h2 {
+  margin: 0;
+}
+.patient-severity-control label,
+.treatment-sheets label,
+.branch-settings label {
+  display: grid;
+  gap: 6px;
+}
+.patient-severity-control select,
+.treatment-sheets select,
+.branch-settings input {
+  width: 100%;
+  min-width: 0;
+}
+.danger-confirm {
+  padding: 12px;
+  border: 1px solid #b75b5b;
+  border-radius: 12px;
+  background: rgb(127 29 29 / 18%);
+}
+.report-result {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.report-result h3 { margin: 0 0 8px; }
 .patient-list .patient-card:active {
   background: #0d322e;
 }

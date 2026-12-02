@@ -113,9 +113,12 @@ export function PatientPhotoDialog({
       {prepared && (
         <p className="micro" role="status">
           JPEG · {prepared.width} × {prepared.height} · готов к предварительному
-          просмотру
+          просмотру. Изменение действует только в этом окне и не сохранено на сервере.
         </p>
       )}
+      <p className="notice micro">
+        Загрузка фотографий в backend не реализована. Предпросмотр локальный и исчезнет после закрытия окна.
+      </p>
       {error && (
         <p className="error" role="alert">
           {error}

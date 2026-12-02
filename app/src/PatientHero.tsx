@@ -3,7 +3,7 @@ import type { Patient } from "./model";
 import { PatientPhoto } from "./PatientPhoto";
 import { severityLabel } from "./patientPresentation";
 
-type Pane = "info" | "owner" | "belongings";
+export type PatientPane = "info" | "owner" | "belongings";
 const icons = {
   info: <><circle cx="10" cy="10" r="8"/><path d="M10 9v6M10 5v1"/></>,
   owner: <><circle cx="10" cy="6" r="3"/><path d="M3 18v-2a7 7 0 0 1 14 0v2"/></>,
@@ -13,12 +13,19 @@ const icons = {
 function Icon({ name }: { name: keyof typeof icons }) {
   return <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">{icons[name]}</svg>;
 }
-export function PatientHero({ patient, demo, onBack, onPhotoEdit, onRefresh, refreshing, showActions, children, belongings }: {
+export function PatientHero({ patient, demo, onBack, onPhotoEdit, onRefresh, refreshing, showActions, initialPane, onPaneChange, children, belongings }: {
   patient: Patient; demo: boolean; onBack: () => void; onPhotoEdit?: () => void;
-  onRefresh: () => void; refreshing: boolean; showActions: boolean; children: ReactNode; belongings: ReactNode;
+  onRefresh: () => void; refreshing: boolean; showActions: boolean; initialPane?: PatientPane;
+  onPaneChange?: (pane: PatientPane | null) => void; children: ReactNode; belongings: ReactNode;
 }) {
-  const [pane, setPane] = useState<Pane | null>(null);
-  useEffect(() => { if (showActions) setPane("info"); }, [patient.id, showActions]);
+  const [pane, setPane] = useState<PatientPane | null>(initialPane ?? null);
+  useEffect(() => {
+    setPane(initialPane ?? (showActions ? "info" : null));
+  }, [patient.id, initialPane, showActions]);
+  const choosePane = (next: PatientPane | null) => {
+    setPane(next);
+    onPaneChange?.(next);
+  };
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = dialog.current;
@@ -35,7 +42,7 @@ export function PatientHero({ patient, demo, onBack, onPhotoEdit, onRefresh, ref
   return <section className="patient-hero-section" aria-label="Карточка открытого пациента">
     <div className="patient-hero-service">
       <button type="button" onClick={onBack}>‹ Пациенты</button>
-      <button type="button" aria-label="Дополнительные действия с пациентом" onClick={() => setPane("info")}>⋯</button>
+      <button type="button" aria-label="Дополнительные действия с пациентом" onClick={() => choosePane("info")}>⋯</button>
     </div>
     <div className="patient-hero-photo">
       <PatientPhoto patient={patient} demo={demo} large animalFallback onEdit={onPhotoEdit}/>
@@ -51,19 +58,19 @@ export function PatientHero({ patient, demo, onBack, onPhotoEdit, onRefresh, ref
       <p title={patient.diagnoses || "Диагноз не указан"}>{patient.diagnoses || "Диагноз не указан"}</p>
     </div>
     <div className="patient-hero-actions">
-      {([['info','Сведения'],['owner','Владелец'],['belongings','Вещи']] as const).map(([key,label]) => <button type="button" key={key} aria-haspopup="dialog" aria-pressed={pane === key} onClick={() => setPane(key)}><Icon name={key}/><span>{label}</span></button>)}
+      {([['info','Сведения'],['owner','Владелец'],['belongings','Вещи']] as const).map(([key,label]) => <button type="button" key={key} aria-haspopup="dialog" aria-pressed={pane === key} onClick={() => choosePane(key)}><Icon name={key}/><span>{label}</span></button>)}
       <button type="button" disabled={refreshing} aria-busy={refreshing} onClick={onRefresh}><Icon name="refresh"/><span>Обновить</span></button>
     </div>
-    {pane && <dialog ref={dialog} className="bottom-sheet test3-dialog patient-hero-dialog" aria-label={pane ? titles[pane] : "Сведения пациента"} onCancel={e => { e.preventDefault(); setPane(null); }}>
-      <div className="sheet-header"><h2>{pane ? titles[pane] : "Сведения"} · {patient.name}</h2><button type="button" className="icon-button" aria-label="Закрыть сведения пациента" onClick={() => setPane(null)}>×</button></div>
+    {pane && <dialog ref={dialog} className="bottom-sheet test3-dialog patient-hero-dialog" aria-label={pane ? titles[pane] : "Сведения пациента"} onCancel={e => { e.preventDefault(); choosePane(null); }}>
+      <div className="sheet-header"><h2>{pane ? titles[pane] : "Сведения"} · {patient.name}</h2><button type="button" className="icon-button" aria-label="Закрыть сведения пациента" onClick={() => choosePane(null)}>×</button></div>
       <div hidden={pane !== "info"} className="test3-patient-info">
         <p>{[patient.species,patient.breed,patient.weight ? `${patient.weight} кг` : "",patient.cage ? `Клетка ${patient.cage}` : ""].filter(Boolean).join(" · ")}</p>
         <p>{patient.diagnoses || "Диагноз не указан"}</p>
-        {onPhotoEdit && <button type="button" className="secondary" onClick={() => { setPane(null); onPhotoEdit(); }}>Изменить фотографию</button>}<div onClick={e => { if ((e.target as HTMLElement).closest(".patient-actions button")) setPane(null); }}>{children}</div>
+        {onPhotoEdit && <button type="button" className="secondary" onClick={() => { choosePane(null); onPhotoEdit(); }}>Изменить фотографию</button>}<div onClick={e => { if ((e.target as HTMLElement).closest(".patient-actions button")) choosePane(null); }}>{children}</div>
       </div>
       <div hidden={pane !== "owner"}><p className={patient.ownerName ? "patient-owner" : undefined}>Владелец: {patient.ownerName || "Данные не указаны"}</p></div>
       <div hidden={pane !== "belongings"}>{belongings || <p>Вещи недоступны в этом источнике данных.</p>}</div>
-      <button type="button" className="secondary full" onClick={() => setPane(null)}>Закрыть</button>
+      <button type="button" className="secondary full" onClick={() => choosePane(null)}>Закрыть</button>
     </dialog>}
   </section>;
 }

@@ -17,6 +17,7 @@ import { PatientPhoto } from "./PatientPhoto";
 import { ErrorBox, Loader, Pager } from "./ui";
 import { ApiError } from "./api";
 import { ArchiveCard } from "./ArchiveCard";
+import { routeHref } from "./routing";
 export function Archive({
   api,
   branches,
@@ -24,6 +25,8 @@ export function Archive({
   zone,
   demo,
   onExpire,
+  deepLink,
+  onRoute,
 }: {
   api: ArchiveApi;
   branches: Branch[];
@@ -31,11 +34,13 @@ export function Archive({
   zone: string;
   demo: boolean;
   onExpire: () => void;
+  deepLink?: { patientId: string; departmentId?: string };
+  onRoute?: (record: ArchiveRecord | null) => void;
 }) {
   const [branch, setBranch] = useState(initialBranch),
     [draft, setDraft] = useState(emptyArchiveQuery),
     [request, setRequest] = useState(() => ({
-      query: emptyArchiveQuery(),
+      query: { ...emptyArchiveQuery(), ...deepLink },
       page: 0,
       revision: 0,
     })),
@@ -65,7 +70,14 @@ export function Archive({
         }
       })
       .then((data) => {
-        if (!c.signal.aborted) setPage(data);
+        if (!c.signal.aborted) {
+          setPage(data);
+          if (deepLink) {
+            const match = data.rows.find((row) => row.patientId === deepLink.patientId && (!deepLink.departmentId || row.departmentId === deepLink.departmentId));
+            if (match) setSelected(match);
+            else setError("Архивная карта из ссылки не найдена в выбранном филиале или недоступна по вашим правам.");
+          }
+        }
       })
       .catch((e) => {
         if (!c.signal.aborted) {
@@ -104,7 +116,7 @@ export function Archive({
         branch={branches.find((b) => b.id === branch)}
         zone={zone}
         demo={demo}
-        onBack={() => setSelected(null)}
+        onBack={() => { setSelected(null); onRoute?.(null); }}
         onExpire={onExpire}
       />
     );
@@ -294,10 +306,16 @@ export function Archive({
           )}
           <div className="archive-list">
             {page.rows.map((row) => (
-              <button
+              <a
                 className="patient-card archive-row"
                 key={row.id}
-                onClick={() => setSelected(row)}
+                href={onRoute ? routeHref({ kind: "archive-patient", patientId: row.patientId, ...(row.departmentId ? { departmentId: row.departmentId } : {}) }) : undefined}
+                onClick={(event) => {
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  setSelected(row);
+                  onRoute?.(row);
+                }}
               >
                 <span className="patient-card-top">
                   <PatientPhoto
@@ -329,7 +347,7 @@ export function Archive({
                     "Результат не указан"}
                   {row.department ? ` · ${row.department}` : ""}
                 </span>
-              </button>
+              </a>
             ))}
           </div>
           <Pager

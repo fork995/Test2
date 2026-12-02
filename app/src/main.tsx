@@ -3,6 +3,8 @@ import { Component, useLayoutEffect, type ReactNode } from "react";
 import { App } from "./App";
 import { showStartupFailure } from "./startup";
 import "./style.css";
+import { restoreGithubPagesRoute } from "./routing";
+restoreGithubPagesRoute();
 export class SafetyBoundary extends Component<
   { children: ReactNode },
   { failed: boolean }

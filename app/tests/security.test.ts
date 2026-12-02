@@ -44,7 +44,7 @@ it("only allowlisted preferences and the minimal auth session can use persistent
   const rest = files
     .filter(
       (f) =>
-        !["resultTransport.ts", "entityApi.ts", "prescriptionApi.ts"].includes(
+        !["resultTransport.ts", "entityApi.ts", "prescriptionApi.ts", "operationsApi.ts"].includes(
           f,
         ),
     )
@@ -74,6 +74,7 @@ it("only allowlisted preferences and the minimal auth session can use persistent
           "transferApi.ts",
           "entityApi.ts",
           "prescriptionApi.ts",
+          "operationsApi.ts",
         ].includes(f),
     )
     .map((f) => readFileSync(join(root, "src", f), "utf8"))
@@ -97,7 +98,7 @@ it("only allowlisted preferences and the minimal auth session can use persistent
     /"(?:POST|PUT|PATCH|DELETE)"|response\.(?:json|text)\(/,
   );
   expect(archive).toContain("/archive/medical-records");
-  expect(source.match(/fetchImpl\(/g)).toHaveLength(7);
+  expect(source.match(/fetchImpl\(/g)).toHaveLength(9);
   const authImport = readFileSync(join(root, "src/authImport.ts"), "utf8");
   const stayAuth = readFileSync(join(root, "src/stayAuth.ts"), "utf8");
   const stayUserscript = readFileSync(
@@ -128,12 +129,13 @@ it("only allowlisted preferences and the minimal auth session can use persistent
 it("limits production resources to local assets and the CleverVet API", () => {
   const html = readFileSync(join(root, "index.html"), "utf8");
   expect(html).toContain("connect-src 'self' https://backend.clevervet.tech");
+  expect(html).toContain("https://worldtimeapi.org");
   expect(html).not.toMatch(/<script[^>]+src=["']https?:/);
   expect(html).not.toMatch(/<link[^>]+href=["']https?:/);
   expect(html).toContain(
     "img-src 'self' data: blob: https://storage.yandexcloud.net/clevervet-patient-photos/",
   );
-  expect(source).not.toMatch(/https?:\/\/(?!backend\.clevervet\.tech)/);
+  expect(source).not.toMatch(/https?:\/\/(?!backend\.clevervet\.tech|worldtimeapi\.org)/);
 });
 it("uses relative Vite base for GitHub Pages and ships no env files", () => {
   expect(viteConfig.base).toBe("./");

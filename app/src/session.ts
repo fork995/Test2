@@ -16,6 +16,8 @@ import { createEntityApi, type EntityApi } from "./entityApi";
 import { createEntityService } from "./entities";
 import { normalizePatients } from "./model";
 import type { Belonging } from "./belongings";
+import { createOperationsApi, type OperationsApi } from "./operationsApi";
+import { createOperationsService } from "./operations";
 // Session composition keeps the unchanged GET client separate from the mutation transport.
 export function createSessionApi(
   token: string,
@@ -37,6 +39,7 @@ export function createSessionApi(
   const prescriptionApi = createPrescriptionApi(token, fetchImpl, () =>
     session.close(),
   );
+  const operationsApi = createOperationsApi(token, fetchImpl, () => session.close());
   token = "";
   session = compose(
     reader,
@@ -46,6 +49,7 @@ export function createSessionApi(
     entityApi,
     archive,
     prescriptionApi,
+    operationsApi,
   );
   return session;
 }
@@ -57,6 +61,7 @@ function compose(
   entityApi: EntityApi,
   archive: ArchiveApi,
   prescriptionApi: PrescriptionApi,
+  operationsApi?: OperationsApi,
 ): Source {
   const contexts = new Map<string, [string, string]>();
   async function guarded<T>(promise: Promise<T>): Promise<T> {
@@ -69,6 +74,7 @@ function compose(
         discharge.close();
         transfer.close();
         entities.close();
+        operations?.close();
         archive.close();
         reader.close();
         contexts.clear();
@@ -121,6 +127,9 @@ function compose(
       return r;
     },
   };
+  const operations = operationsApi
+    ? createOperationsService(reader, operationsApi, (card) => contexts.get(card))
+    : undefined;
   let closed = false;
   return {
     ...reader,
@@ -129,6 +138,7 @@ function compose(
     discharge,
     transfer,
     entities,
+    operations,
     archive,
     patients: async (branch, department, signal, refresh) => {
       const data = await reader.patients(branch, department, signal, refresh);
@@ -143,6 +153,7 @@ function compose(
       discharge.close();
       transfer.close();
       entities.close();
+      operations?.close();
       archive.close();
       reader.close();
       contexts.clear();

@@ -8,7 +8,7 @@ import {
 } from "../src/prescriptions";
 import { prescriptionServer, pSpecifics } from "./prescriptionFixtures";
 import { nameHints, CONCENTRATION_HINTS } from "../src/prescriptionNames";
-import { solutionRate } from "../src/solution";
+import { maintenanceVolume, solutionRate } from "../src/solution";
 import { clinicalParameters } from "../src/clinical";
 const draft = (type: PrescriptionDraft["type"]): PrescriptionDraft => ({
   type,
@@ -64,7 +64,7 @@ it("ACTIVITY planned is periodicity presence; no invented specifics", () => {
       draftProblem({ ...draft("MONITORING"), periodicity: p }),
     ).toBeTruthy();
 });
-it("solution components use original contract and block ambiguous maintenance branch", () => {
+it("solution components support confirmed maintenance formulas", () => {
   expect(
     solutionRate({
       weightKg: 4,
@@ -86,7 +86,10 @@ it("solution components use original contract and block ambiguous maintenance br
       },
     }),
   ).toBe(10);
-  expect(solutionRate({ weightKg: 21, maintenance: true })).toBeNull();
+  expect(solutionRate({ weightKg: 20, maintenance: true })).toBeCloseTo(670 / 24);
+  expect(solutionRate({ weightKg: 21, maintenance: true })).toBeCloseTo(21 * Math.pow(30, 0.75) / 24);
+  expect(maintenanceVolume(21)?.daily).toBeCloseTo(21 * Math.pow(30, 0.75));
+  expect(maintenanceVolume(0)).toBeNull();
   for (const value of [0, -1, NaN, Infinity])
     expect(
       solutionRate({ weightKg: 4, maintenance: false, scarce: { value } }),

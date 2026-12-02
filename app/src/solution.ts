@@ -1,5 +1,15 @@
 import { obj, type Obj } from "./model";
-// Original Ab/hS/mS/pS/Tb/Mb. Restrict the ambiguous >20kg maintenance branch.
+
+export function maintenanceVolume(weightKg: number): { daily: number; hourly: number; mode: "standard" | "production-parity" } | null {
+  if (!Number.isFinite(weightKg) || weightKg <= 0) return null;
+  const daily = weightKg <= 20
+    ? weightKg * 30 + 70
+    : weightKg * Math.pow(30, 0.75);
+  return Number.isFinite(daily) && daily > 0
+    ? { daily, hourly: daily / 24, mode: weightKg <= 20 ? "standard" : "production-parity" }
+    : null;
+}
+
 export function solutionRate(s: Obj): number | null {
   const w = s.weightKg;
   if (
@@ -34,8 +44,9 @@ export function solutionRate(s: Obj): number | null {
     }
   }
   if (s.maintenance) {
-    if (w > 20) return null;
-    rate += (w * 30 + 70) / 24;
+    const maintenance = maintenanceVolume(w);
+    if (!maintenance) return null;
+    rate += maintenance.hourly;
     components++;
   }
   if (s.continuingLosses != null) {

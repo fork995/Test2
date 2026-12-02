@@ -13,19 +13,23 @@ export const ROUTE_EVENT = "clevervet.mobile.test3.route.v1";
 const validId = (value: string) =>
   /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(value);
 
+let basePath: string | null = null;
 export function appBasePath() {
+  if (basePath !== null) return basePath;
   const script = document.querySelector<HTMLScriptElement>(
       'script[type="module"][src]',
     ),
     pathname = script ? new URL(script.src, location.href).pathname : "";
   for (const marker of ["/assets/", "/src/"]) {
     const index = pathname.lastIndexOf(marker);
-    if (index >= 0) return `${pathname.slice(0, index) || ""}/`;
+    if (index >= 0) return (basePath = `${pathname.slice(0, index) || ""}/`);
   }
-  return "/";
+  return (basePath = "/");
 }
 
 export function restorePendingRoute() {
+  // Resolve the entry script while the address still points at the app root.
+  appBasePath();
   try {
     const pending = sessionStorage.getItem(PENDING_ROUTE_KEY);
     sessionStorage.removeItem(PENDING_ROUTE_KEY);

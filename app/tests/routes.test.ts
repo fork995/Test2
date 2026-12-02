@@ -60,3 +60,26 @@ it("generates real base-aware links and updates history", () => {
   expect(location.pathname).toBe("/Test2/patients/patient-1/treatment-board");
   expect(events).toBe(1);
 });
+
+it("keeps the original base after navigation with a relative production script", () => {
+  const script = document.querySelector<HTMLScriptElement>('script[type="module"][src]')!;
+  script.setAttribute("src", "./assets/main.js");
+  expect(routeHref({ kind: "patients" })).toBe("/Test2/patients");
+  navigate({ kind: "patient-board", patientId: "patient-1" });
+  expect(parseRoute()).toEqual({ kind: "patient-board", patientId: "patient-1" });
+});
+
+it("fixes the base before restoring a deep link with query and hash", async () => {
+  const script = document.querySelector<HTMLScriptElement>('script[type="module"][src]')!;
+  history.replaceState(null, '', '/Test2/');
+  script.setAttribute('src', './assets/main.js');
+  sessionStorage.setItem('clevervet.mobile.test3.pending-route.v1', '/Test2/patients/patient-1/treatment-board?x=1#part');
+  const { vi } = await import('vitest');
+  vi.resetModules();
+  const routes = await import('../src/routes');
+  routes.restorePendingRoute();
+  expect(routes.parseRoute()).toEqual({kind:'patient-board', patientId:'patient-1'});
+  expect(location.search).toBe('?x=1');
+  expect(location.hash).toBe('#part');
+  expect(routes.routeHref({kind:'patients'})).toBe('/Test2/patients');
+});

@@ -11,7 +11,7 @@ function fixture() {
   let active = 0,
     max = 0;
   const chains = vi.fn(
-    (card: string, signal?: AbortSignal) =>
+    (card: string, signal?: AbortSignal, _refresh?: boolean) =>
       new Promise<Chain[]>((resolve, reject) => {
         active++;
         max = Math.max(max, active);
@@ -214,6 +214,29 @@ it("verified write receipt supersedes an older pending refresh and cannot be rep
   await pending;
   await tick();
   expect(f.store.getSnapshot().get("card")?.chains).toBe(verified);
+  expect(f.store.getSnapshot().get("card")?.phase).toBe("ready");
+  f.store.close();
+});
+
+it("runs a forced refresh after an overlapping ordinary request and preserves data on failure", async () => {
+  const f = fixture();
+  const first = f.store.request("card");
+  await tick();
+  const refresh = f.store.request("card", true);
+  f.waits.get("card")!.resolve(data());
+  await first;
+  await tick();
+  expect(f.chains).toHaveBeenCalledTimes(2);
+  expect(f.chains.mock.calls[1][2]).toBe(true);
+  expect(f.store.getSnapshot().get("card")?.hasData).toBe(true);
+  f.waits.get("card")!.reject(new Error("offline"));
+  await refresh;
+  expect(f.store.getSnapshot().get("card")?.chains).toHaveLength(1);
+  expect(f.store.getSnapshot().get("card")?.phase).toBe("error");
+  const retry = f.store.request("card", true);
+  await tick();
+  f.waits.get("card")!.resolve(data());
+  await retry;
   expect(f.store.getSnapshot().get("card")?.phase).toBe("ready");
   f.store.close();
 });

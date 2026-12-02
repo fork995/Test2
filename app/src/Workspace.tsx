@@ -821,7 +821,7 @@ function Department({
             <div className="page-title">
               <h1>Настройки</h1>
               <span className="read-badge">
-                v0.6.0 · {writeEnabled ? "Редактирование" : "Просмотр"}
+                v0.6.1 · {writeEnabled ? "Редактирование" : "Просмотр"}
               </span>
             </div>
             <section className="panel">
@@ -1112,7 +1112,7 @@ function Department({
               <div className="patient-home-actions">
                 <span className="patient-count" aria-label={`Пациентов: ${patientsLoading || patientsError || !departmentId ? "данные недоступны" : active.length}`}>{patientsLoading || patientsError || !departmentId ? "…" : active.length}</span>
                 {source.entities && branch && departmentId && <button type="button" className="patient-header-button" aria-label="Добавить пациента" disabled={!writeEnabled || patientsLoading || refreshingAll} onClick={() => { dischargingRef.current = true; setPatientEntity({}); }}>+</button>}
-                <button className="patient-refresh" disabled={patientsLoading || refreshingAll || !departmentId} onClick={() => setPatientsRefresh((n) => n + 1)} aria-label="Обновить пациентов" title="Обновить пациентов">↻</button>
+                <button className="patient-refresh" disabled={patientsLoading || refreshingAll || !departmentId} onClick={() => void refreshDepartment()} aria-label="Обновить пациентов" title="Обновить пациентов">↻</button>
               </div>
             </div>
             {unknownPatients.length > 0 && (
@@ -1361,7 +1361,7 @@ function Department({
                 )}
               </details>
             )}
-            </PatientHero>
+            {source.treatmentSheets && <details><summary>Листы лечения</summary>
             {source.treatmentSheets && (
               <TreatmentSheetsPanel
                 patient={selected}
@@ -1379,6 +1379,8 @@ function Department({
                 }}
               />
             )}
+            </details>}
+            </PatientHero>
             {periodBar}
             <div className="view-switch" aria-label="Вид назначений">
               <button

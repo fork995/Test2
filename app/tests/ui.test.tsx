@@ -1340,3 +1340,36 @@ it("unknown dose units produce only a local warning while the valid medication s
   expect(container.querySelector(".schedule-alert")).toBeNull();
   expect(container.querySelector(".schedule-clarification")).toBeNull();
 });
+
+it("refreshes patients and their prescriptions from either page", async () => {
+  const calls = realMock();
+  await connect();
+  expect(container.textContent).not.toContain("Не удалось проверить системное время");
+  await nav("Пациенты");
+  calls.length = 0;
+  await click(container.querySelector('[aria-label="Обновить пациентов"]')!);
+  expect(calls.some((url) => url.endsWith('/patients'))).toBe(true);
+  expect(calls.some((url) => url.includes('/prescription-chains'))).toBe(true);
+  await nav("Общая лента");
+  calls.length = 0;
+  await click(container.querySelector('[aria-label="Обновить общую ленту"]')!);
+  expect(calls.some((url) => url.endsWith('/patients'))).toBe(true);
+  expect(calls.some((url) => url.includes('/prescription-chains'))).toBe(true);
+});
+
+it("keeps treatment sheet controls inside the closed information section", async () => {
+  realMock();
+  await connect();
+  await openFirstPatient();
+  expect(container.querySelector('.treatment-sheets')).toBeNull();
+  await click(button('Сведения', container.querySelector('.patient-hero-actions')!));
+  const panel = container.querySelector('.treatment-sheets')!;
+  expect(panel).not.toBeNull();
+  const details = panel.closest('details')!;
+  expect(details.open).toBe(false);
+  expect(details.querySelector('summary')?.textContent).toBe('Листы лечения');
+  expect(panel.textContent).toContain('Новый лист');
+  expect(panel.textContent).toContain('Заблокировать');
+  expect(panel.textContent).toContain('Удалить пустой');
+  expect(container.querySelector('.individual-workspace > .treatment-sheets')).toBeNull();
+});

@@ -241,12 +241,6 @@ export function App() {
               работать некорректно.
             </p>
           )}
-          {clockCheck?.status === "unavailable" && (
-            <p className="clock-check-note" role="status">
-              Не удалось проверить системное время. Работа приложения не
-              заблокирована.
-            </p>
-          )}
           {session.expiryWarning && (
             <p className="auth-expiry-warning" role="status">
               {session.expiryWarning}

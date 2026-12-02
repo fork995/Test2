@@ -47,7 +47,11 @@ export class PrescriptionStore {
   request(card: string, refresh = false, diagnostic = false): Promise<void> {
     if (this.disposed || !card) return Promise.resolve();
     const existing = this.pending.get(card);
-    if (existing) return existing.promise;
+    if (existing) {
+      if (refresh && !existing.refresh)
+        return existing.promise.then(() => this.request(card, true, diagnostic));
+      return existing.promise;
+    }
     if (!refresh && this.snapshot.has(card)) return Promise.resolve();
     let resolve!: () => void;
     const promise = new Promise<void>((r) => (resolve = r));

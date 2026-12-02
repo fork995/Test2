@@ -9,6 +9,7 @@ export const HOSPITALS = {
 } as const;
 export interface PatientDraft {
   name: string;
+  cardNumber: string;
   species: string;
   breed: string;
   gender: string;
@@ -31,6 +32,7 @@ export interface PatientDraft {
 }
 export const emptyPatientDraft = (now: number, zone: string): PatientDraft => ({
   name: "",
+  cardNumber: "",
   species: "",
   breed: "",
   gender: "",
@@ -143,7 +145,7 @@ export function buildPatient(
       id: newResultId(now),
       status: "ACTIVE" as const,
       hospital: d.hospital as keyof typeof HOSPITALS,
-      number: null,
+      number: d.cardNumber.trim() || null,
       diagnoses: lines(d.diagnoses),
       allergies: d.allergies.trim() || null,
       treatment: {

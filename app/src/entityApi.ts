@@ -36,6 +36,18 @@ export interface EntityApi {
     body: NewPatient,
     signal: AbortSignal,
   ): Promise<void>;
+  updatePatient(
+    location: Location,
+    patient: string,
+    body: Record<string, unknown>,
+    signal: AbortSignal,
+  ): Promise<void>;
+  setSeverity(
+    branch: string,
+    patient: string,
+    severity: string,
+    signal: AbortSignal,
+  ): Promise<void>;
   deletePatient(
     location: Location,
     patient: string,
@@ -70,6 +82,10 @@ export function createEntityApi(
     if (![l.branchId, l.departmentId, ...(id ? [id] : [])].every(valid))
       throw new ApiError("InvalidResponse");
     return `/branches/${encodeURIComponent(l.branchId)}/departments/${encodeURIComponent(l.departmentId)}/patients${id ? `/${encodeURIComponent(id)}` : ""}`;
+  }
+  function severityPath(branch: string, patient: string) {
+    if (![branch, patient].every(valid)) throw new ApiError("InvalidResponse");
+    return `/branches/${encodeURIComponent(branch)}/patients/${encodeURIComponent(patient)}/severity`;
   }
   function body(b: Belonging) {
     return {
@@ -169,6 +185,9 @@ export function createEntityApi(
     receiveBelonging: (p, id, s) =>
       write(belongingsPath(p, id) + "/rollback-to-received", "PATCH", s),
     createPatient: (l, b, s) => write(patientPath(l), "POST", s, b),
+    updatePatient: (l, p, b, s) => write(patientPath(l, p), "PUT", s, b),
+    setSeverity: (b, p, severity, s) =>
+      write(severityPath(b, p), "PATCH", s, { severity }),
     deletePatient: (l, p, s) => write(patientPath(l, p), "DELETE", s),
     close,
   };

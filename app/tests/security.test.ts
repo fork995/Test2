@@ -16,6 +16,7 @@ it("only allowlisted preferences and the minimal auth session can use persistent
         ![
           "preferences.ts",
           "authSession.ts",
+          "routes.ts",
           "startupDiagnostics.ts",
         ].includes(f),
     )
@@ -26,7 +27,7 @@ it("only allowlisted preferences and the minimal auth session can use persistent
   );
   expect(
     files
-      .filter((f) => f !== "startupDiagnostics.ts")
+      .filter((f) => !["startupDiagnostics.ts", "routes.ts"].includes(f))
       .map((f) => readFileSync(join(root, "src", f), "utf8"))
       .join("\n"),
   ).not.toMatch(
@@ -44,9 +45,12 @@ it("only allowlisted preferences and the minimal auth session can use persistent
   const rest = files
     .filter(
       (f) =>
-        !["resultTransport.ts", "entityApi.ts", "prescriptionApi.ts"].includes(
-          f,
-        ),
+        ![
+          "resultTransport.ts",
+          "entityApi.ts",
+          "prescriptionApi.ts",
+          "treatmentSheetApi.ts",
+        ].includes(f),
     )
     .map((f) => readFileSync(join(root, "src", f), "utf8"))
     .join("\n");
@@ -74,6 +78,9 @@ it("only allowlisted preferences and the minimal auth session can use persistent
           "transferApi.ts",
           "entityApi.ts",
           "prescriptionApi.ts",
+          "treatmentSheetApi.ts",
+          "reportApi.ts",
+          "branchSettingsApi.ts",
         ].includes(f),
     )
     .map((f) => readFileSync(join(root, "src", f), "utf8"))
@@ -97,7 +104,7 @@ it("only allowlisted preferences and the minimal auth session can use persistent
     /"(?:POST|PUT|PATCH|DELETE)"|response\.(?:json|text)\(/,
   );
   expect(archive).toContain("/archive/medical-records");
-  expect(source.match(/fetchImpl\(/g)).toHaveLength(7);
+  expect(source.match(/fetchImpl\(/g)).toHaveLength(11);
   const authImport = readFileSync(join(root, "src/authImport.ts"), "utf8");
   const stayAuth = readFileSync(join(root, "src/stayAuth.ts"), "utf8");
   const stayUserscript = readFileSync(
@@ -128,12 +135,18 @@ it("only allowlisted preferences and the minimal auth session can use persistent
 it("limits production resources to local assets and the CleverVet API", () => {
   const html = readFileSync(join(root, "index.html"), "utf8");
   expect(html).toContain("connect-src 'self' https://backend.clevervet.tech");
+  expect(html).toContain("https://worldtimeapi.org");
   expect(html).not.toMatch(/<script[^>]+src=["']https?:/);
   expect(html).not.toMatch(/<link[^>]+href=["']https?:/);
   expect(html).toContain(
     "img-src 'self' data: blob: https://storage.yandexcloud.net/clevervet-patient-photos/",
   );
-  expect(source).not.toMatch(/https?:\/\/(?!backend\.clevervet\.tech)/);
+  expect(source).not.toMatch(
+    /https?:\/\/(?!(?:backend\.clevervet\.tech|worldtimeapi\.org))/,
+  );
+  const clock = readFileSync(join(root, "src/clockCheck.ts"), "utf8");
+  expect(clock).toContain("https://worldtimeapi.org/api/timezone/");
+  expect(clock).not.toMatch(/Authorization|accessToken|localStorage|sessionStorage/);
 });
 it("uses relative Vite base for GitHub Pages and ships no env files", () => {
   expect(viteConfig.base).toBe("./");

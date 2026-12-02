@@ -32,6 +32,12 @@ export interface ArchiveApi {
     signal: AbortSignal,
     progress?: (p: ArchiveProgress) => void,
   ): Promise<ArchivePage>;
+  find?(
+    branch: string,
+    patientId: string,
+    departmentId: string | undefined,
+    signal: AbortSignal,
+  ): Promise<ArchiveRecord | null>;
   patient(
     branch: string,
     record: ArchiveRecord,
@@ -183,6 +189,34 @@ export function createArchiveApi(
             bytes: stats.bytes,
             complete: true,
           };
+        },
+      );
+    },
+    async find(branch, patientId, departmentId, signal) {
+      if (!archiveId(patientId) || (departmentId && !archiveId(departmentId)))
+        return Promise.reject(new ApiError("InvalidResponse"));
+      return get(
+        `/branches/${id(branch)}/archive/medical-records`,
+        signal,
+        async (r, s) => {
+          let found: ArchiveRecord | null = null;
+          await readObjectArray(r, s, (value) => {
+            let row: ArchiveRecord;
+            try {
+              row = normalizeArchiveRecord(value);
+            } catch {
+              throw new ArchiveReadError("Format");
+            }
+            if (
+              row.patientId === patientId &&
+              (!departmentId || row.departmentId === departmentId)
+            ) {
+              if (found && found.id !== row.id)
+                throw new ArchiveReadError("Format");
+              found = row;
+            }
+          });
+          return found;
         },
       );
     },

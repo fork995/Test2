@@ -12,6 +12,14 @@ Both URLs have Origin https://fork995.github.io, so the backend CORS origin stay
 
 No real clinical token supplied: authenticated production API calls, actual writes, Stay integration and physical iPhone/Safari require live verification. Automated mocked integration tests cover clinical payloads, restoration and rereads. Both versions use the same backend medical records; isolated browser storage does not duplicate records.
 
+## Version 0.6.0 — audit gaps
+
+The client now supports verified edits of existing patient details (without sending `photo`), a separate five-level severity update, and confirmed create/lock/safe-delete flows for treatment sheets. Every mutation rereads current state before the single write and verifies the server state afterwards; conflicts and unverified outcomes fail closed.
+
+The treatment board includes the infusion-volume report for an explicit local period and the maintenance-infusion parity formula for weights above 20 kg. The formula and its audit source are shown beside the result and are not presented as a universal clinical recommendation. Branch settings add only work-shift start and department creation. A non-blocking WorldTimeAPI clock check uses the audited three-minute threshold and never carries the CleverVet token.
+
+The supported patient, belongings, archive and settings paths are real history routes. GitHub Pages deep links are restored through `404.html`, including a repository base path. Active and archived identifiers are resolved only in their own data sources. Authentication, token/session handling and backend photo upload remain unchanged; photo selection is explicitly a local unsaved preview.
+
 
 ## Patient hero specification
 

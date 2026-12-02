@@ -34,6 +34,7 @@ import {
   saveSession,
   type SavedAuthSession,
 } from "./authSession";
+import { checkSystemClock, type ClockCheck } from "./clockCheck";
 
 type AuthOrigin = "manual" | "clipboard" | "stay" | "restored" | "demo";
 
@@ -48,6 +49,7 @@ function expiredSessionMessage(origin: AuthOrigin) {
 }
 
 export function App() {
+  const [clockCheck, setClockCheck] = useState<ClockCheck | null>(null);
   const [session, setSession] = useState<{
     source: Source;
     branches: Branch[];
@@ -169,6 +171,19 @@ export function App() {
     arm();
     return () => window.clearTimeout(timer);
   }, [logout, session?.expiresAt]);
+  useEffect(() => {
+    let live = true;
+    if (!session || session.source.demo || import.meta.env.MODE === "test") {
+      setClockCheck(null);
+      return;
+    }
+    void checkSystemClock().then((value) => {
+      if (live) setClockCheck(value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [session?.source]);
   return (
     <div className="app">
       {restoreState.status === "restoring" ? (
@@ -219,6 +234,19 @@ export function App() {
         </main>
       ) : session ? (
         <>
+          {clockCheck?.status === "skew" && (
+            <p className="auth-expiry-warning" role="alert">
+              Системное время устройства отличается от внешнего источника
+              более чем на 3 минуты. Проверьте часы: операции с датами могут
+              работать некорректно.
+            </p>
+          )}
+          {clockCheck?.status === "unavailable" && (
+            <p className="clock-check-note" role="status">
+              Не удалось проверить системное время. Работа приложения не
+              заблокирована.
+            </p>
+          )}
           {session.expiryWarning && (
             <p className="auth-expiry-warning" role="status">
               {session.expiryWarning}

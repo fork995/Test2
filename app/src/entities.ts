@@ -6,8 +6,14 @@ import {
   calendarDate,
   type Belonging,
 } from "./belongings";
-import type { Patient } from "./model";
+import { normalizePatients, type Patient } from "./model";
 import { buildPatient, type PatientDraft } from "./patientCreation";
+import {
+  buildPatientUpdate,
+  patientEditableFingerprint,
+  patientFingerprint,
+} from "./patientEditing";
+import { SEVERITIES } from "./patientPresentation";
 import type { Source } from "./source";
 import type { Location } from "./transferApi";
 export class EntityError extends Error {
@@ -58,6 +64,15 @@ export interface EntityService {
     draft: PatientDraft,
     zone: string,
   ): Promise<{ patients: Patient[]; patient: Patient }>;
+  read?(patient: Patient, signal?: AbortSignal): Promise<Patient>;
+  update?(
+    patient: Patient,
+    draft: PatientDraft,
+  ): Promise<{ patients: Patient[]; patient: Patient }>;
+  setSeverity?(
+    patient: Patient,
+    severity: string,
+  ): Promise<{ patients: Patient[]; patient: Patient }>;
   remove(patient: Patient, confirmation: string): Promise<Patient[]>;
   close(): void;
 }
@@ -101,6 +116,17 @@ export function createEntityService(
   }
   const list = async (p: string, s: AbortSignal) =>
     normalizeBelongings(await api.belongings(p, s));
+  const readPatient = async (patient: Patient, signal: AbortSignal) => {
+    const location = context(patient.cardId);
+    if (!location) throw new EntityError("Conflict");
+    const patients = await reader.patients(...location, signal, true),
+      matches = patients.filter(
+        (value) =>
+          value.id === patient.id && value.cardId === patient.cardId,
+      );
+    if (matches.length !== 1) throw new EntityError("Conflict");
+    return matches[0];
+  };
   return {
     setEnabled(v) {
       enabled = v && !closed;
@@ -220,6 +246,76 @@ export function createEntityService(
               p.cardStatus === "ACTIVE",
           );
         if (matches.length !== 1 || s.aborted || closed)
+          throw new EntityError("Unverified");
+        return { patients, patient: matches[0] };
+      });
+    },
+    read(patient, external) {
+      const controller = external ? null : new AbortController();
+      return readPatient(patient, external ?? controller!.signal);
+    },
+    update(patient, draft) {
+      return mutate(async (s, sent) => {
+        const location = context(patient.cardId);
+        if (!location) throw new EntityError("Conflict");
+        const fresh = await readPatient(patient, s);
+        if (patientFingerprint(fresh) !== patientFingerprint(patient))
+          throw new EntityError("Conflict");
+        const payload = buildPatientUpdate(fresh, draft),
+          expected = normalizePatients([
+            { ...payload, photo: fresh.photo || undefined },
+          ])[0];
+        sent();
+        await api.updatePatient(
+          { branchId: location[0], departmentId: location[1] },
+          patient.id,
+          payload,
+          s,
+        );
+        const patients = await reader.patients(...location, s, true),
+          matches = patients.filter(
+            (value) =>
+              value.id === patient.id && value.cardId === patient.cardId,
+          );
+        if (
+          matches.length !== 1 ||
+          patientEditableFingerprint(matches[0]) !==
+            patientEditableFingerprint(expected) ||
+          matches[0].photo !== fresh.photo ||
+          matches[0].severity !== fresh.severity ||
+          s.aborted ||
+          closed
+        )
+          throw new EntityError("Unverified");
+        return { patients, patient: matches[0] };
+      });
+    },
+    setSeverity(patient, severity) {
+      return mutate(async (s, sent) => {
+        const location = context(patient.cardId);
+        if (!location || !Object.hasOwn(SEVERITIES, severity))
+          throw new EntityError("Conflict");
+        const fresh = await readPatient(patient, s);
+        if (patientFingerprint(fresh) !== patientFingerprint(patient))
+          throw new EntityError("Conflict");
+        if (fresh.severity === severity)
+          return {
+            patients: await reader.patients(...location, s, true),
+            patient: fresh,
+          };
+        sent();
+        await api.setSeverity(location[0], patient.id, severity, s);
+        const patients = await reader.patients(...location, s, true),
+          matches = patients.filter(
+            (value) =>
+              value.id === patient.id && value.cardId === patient.cardId,
+          );
+        if (
+          matches.length !== 1 ||
+          matches[0].severity !== severity ||
+          s.aborted ||
+          closed
+        )
           throw new EntityError("Unverified");
         return { patients, patient: matches[0] };
       });

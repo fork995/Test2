@@ -12,6 +12,9 @@ export interface Source {
   prescriptions?: import("./prescriptions").PrescriptionService;
   archive?: import("./archiveApi").ArchiveApi;
   entities?: import("./entities").EntityService;
+  treatmentSheets?: import("./treatmentSheets").TreatmentSheetService;
+  reports?: import("./reportApi").InfusionReportApi;
+  branchSettings?: import("./branchSettings").BranchSettingsService;
   transfer?: import("./transfer").TransferService;
   discharge?: import("./discharge").Discharger;
   results?: import("./resultWriter").ResultWriter;

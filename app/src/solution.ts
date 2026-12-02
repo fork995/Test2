@@ -1,5 +1,15 @@
 import { obj, type Obj } from "./model";
-// Original Ab/hS/mS/pS/Tb/Mb. Restrict the ambiguous >20kg maintenance branch.
+
+/** CleverVet production-parity maintenance formula; not a universal recommendation. */
+export function maintenanceDailyVolume(weight: unknown): number | null {
+  if (typeof weight !== "number" || !Number.isFinite(weight) || weight <= 0)
+    return null;
+  const volume =
+    weight <= 20 ? weight * 30 + 70 : weight * Math.pow(30, 0.75);
+  return Number.isFinite(volume) && volume > 0 ? volume : null;
+}
+
+// Original Ab/hS/mS/pS/Tb/Mb with the confirmed production >20 kg branch.
 export function solutionRate(s: Obj): number | null {
   const w = s.weightKg;
   if (
@@ -34,8 +44,9 @@ export function solutionRate(s: Obj): number | null {
     }
   }
   if (s.maintenance) {
-    if (w > 20) return null;
-    rate += (w * 30 + 70) / 24;
+    const daily = maintenanceDailyVolume(w);
+    if (daily === null) return null;
+    rate += daily / 24;
     components++;
   }
   if (s.continuingLosses != null) {

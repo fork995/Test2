@@ -52,6 +52,16 @@ export function createMockArchive(): ArchiveApi {
       progress?.({ bytes: 0, scanned, matched });
       return { rows, matched, scanned, bytes: 0, page, complete: true };
     },
+    async find(branch, patientId, departmentId, s) {
+      check(s);
+      if (branch !== "demo-branch") return null;
+      const n = Number(patientId.replace("archive-patient-", ""));
+      if (!Number.isSafeInteger(n) || n < 0 || n >= 125) return null;
+      const result = row(n);
+      return !departmentId || result.departmentId === departmentId
+        ? result
+        : null;
+    },
     async patient(_branch, r, s) {
       check(s);
       return normalizePatients([

@@ -254,6 +254,16 @@ a {
   font-size: 12px;
   text-align: center;
 }
+.clock-check-note {
+  width: min(680px, calc(100% - 24px));
+  margin: 8px auto 0;
+  padding: 7px 10px;
+  border: 1px solid var(--warm-border, #3b5655);
+  border-radius: 8px;
+  color: var(--warm-muted, #b7d0c6);
+  font-size: 12px;
+  text-align: center;
+}
 .section-title {
   display: flex;
   align-items: center;
@@ -2467,6 +2477,13 @@ a {
   background: transparent;
   color: #f0f6f3;
   text-align: left;
+}
+.patient-list a.patient-card,
+.archive-list a.patient-card {
+  display: block;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: none;
 }
 .patient-list .patient-card:active {
   background: #0d322e;

@@ -43,6 +43,21 @@ export interface Sheet {
   end: number;
   source: "direct" | "alias";
   locked?: boolean;
+  creationDate?: string;
+}
+export interface PatientDetails {
+  age: { years: number; months: number; days: number };
+  castrated: boolean | null;
+  allergies: string;
+  cardNumber: string;
+  owner: {
+    name: string;
+    surname: string;
+    patronymic: string;
+    email: string;
+  };
+  /** Original JSON DTO retained in memory for a lossless PUT. */
+  dto: Obj;
 }
 export interface Patient {
   id: string;
@@ -63,6 +78,7 @@ export interface Patient {
   treatmentEnd?: number | null;
   photo?: string;
   ownerName?: string;
+  details?: PatientDetails;
 }
 export interface Result {
   id: string;
@@ -206,12 +222,17 @@ export function normalizePatients(raw: unknown[]): Patient[] {
                   source: (s.start !== undefined && s.end !== undefined
                     ? "direct"
                     : "alias") as "direct" | "alias",
+                  ...(text(s.creationDate)
+                    ? { creationDate: text(s.creationDate) }
+                    : {}),
                 },
               ]
             : [];
         })
         .sort((a, b) => a.start - b.start);
-      return {
+      const owner = obj(o.owner),
+        age = obj(o.age),
+        patient: Patient = {
         id: text(o.id),
         name: text(o.name) || "Без клички",
         species: describe(o.species),
@@ -231,15 +252,37 @@ export function normalizePatients(raw: unknown[]): Patient[] {
         admissionStart: instant(obj(card.treatment).start),
         treatmentEnd: instant(obj(card.treatment).end),
         photo: text(o.photo),
-        ownerName: [
-          obj(o.owner).surname,
-          obj(o.owner).name,
-          obj(o.owner).patronymic,
-        ]
+        ownerName: [owner.surname, owner.name, owner.patronymic]
           .filter((v): v is string => typeof v === "string" && !!v.trim())
           .map((v) => v.trim())
           .join(" "),
       };
+      const agePart = (value: unknown) => {
+        const n = Number(value);
+        return Number.isInteger(n) && n >= 0 ? n : 0;
+      };
+      Object.defineProperty(patient, "details", {
+        enumerable: false,
+        value: {
+          age: {
+            years: agePart(age.years),
+            months: agePart(age.months),
+            days: agePart(age.days),
+          },
+          castrated:
+            typeof o.castrated === "boolean" ? o.castrated : null,
+          allergies: text(card.allergies),
+          cardNumber: text(card.number),
+          owner: {
+            name: text(owner.name),
+            surname: text(owner.surname),
+            patronymic: text(owner.patronymic),
+            email: text(owner.email),
+          },
+          dto: JSON.parse(JSON.stringify(o)) as Obj,
+        } satisfies PatientDetails,
+      });
+      return patient;
     });
 }
 // Only ACTIVE is treated as confirmed. Unknown status remains visible with a warning/filter choice.

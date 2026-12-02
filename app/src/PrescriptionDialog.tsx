@@ -6,7 +6,7 @@ import {
   concentrationHints,
   CONCENTRATION_HINTS as CONCENTRATION_HINTS_FOR_NOTICE,
 } from "./prescriptionNames";
-import { solutionRate } from "./solution";
+import { maintenanceDailyVolume, solutionRate } from "./solution";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "./api";
 import { obj, type Patient, type Chain } from "./model";
@@ -207,6 +207,9 @@ export function PrescriptionDialog({
       ? { continuingLosses: { ratePerWeight: clinicalNumeric(losses) } }
       : {}),
   };
+  const maintenanceDaily = maintenance
+    ? maintenanceDailyVolume(clinicalNumeric(weight))
+    : null;
   const draft: PrescriptionDraft = {
     name,
     type,
@@ -562,12 +565,6 @@ export function PrescriptionDialog({
                         />
                         Поддержание
                       </label>
-                      {maintenance && (
-                        <p className="micro">
-                          Поддержание для массы более 20 кг пока недоступно:
-                          формула требует дополнительной проверки.
-                        </p>
-                      )}
                       {number(
                         "Продолжающиеся потери, мл/кг/ч",
                         losses,
@@ -594,10 +591,22 @@ export function PrescriptionDialog({
                         </table>
                       </details>
                       {maintenance && (
-                        <p className="micro">
-                          Для массы до 20 кг: суточный объём = масса (кг) × 30 +
-                          70; скорость = суточный объём / 24.
-                        </p>
+                        <>
+                          <p className="micro">
+                            До 20 кг включительно: масса × 30 + 70 мл/сут.
+                            Более 20 кг: масса × 30^0,75 мл/сут. Ветвь &gt;20
+                            кг воспроизводит формулу production CleverVet из
+                            аудита 02.12.2026 и не является универсальной
+                            рекомендацией; врач должен проверить применимость.
+                          </p>
+                          <output>
+                            Суточный объём поддержания:{" "}
+                            {maintenanceDaily?.toLocaleString("ru-RU", {
+                              maximumFractionDigits: 3,
+                            }) ?? "—"}{" "}
+                            мл/сут
+                          </output>
+                        </>
                       )}
                       <output>
                         Суммарная скорость:{" "}

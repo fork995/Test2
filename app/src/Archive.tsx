@@ -17,6 +17,7 @@ import { PatientPhoto } from "./PatientPhoto";
 import { ErrorBox, Loader, Pager } from "./ui";
 import { ApiError } from "./api";
 import { ArchiveCard } from "./ArchiveCard";
+import { routeHref, type AppRoute } from "./routes";
 export function Archive({
   api,
   branches,
@@ -24,6 +25,8 @@ export function Archive({
   zone,
   demo,
   onExpire,
+  deepLink,
+  onNavigate = () => {},
 }: {
   api: ArchiveApi;
   branches: Branch[];
@@ -31,6 +34,8 @@ export function Archive({
   zone: string;
   demo: boolean;
   onExpire: () => void;
+  deepLink?: { patientId: string; departmentId?: string };
+  onNavigate?: (route: Exclude<AppRoute, { kind: "unknown" }>) => void;
 }) {
   const [branch, setBranch] = useState(initialBranch),
     [draft, setDraft] = useState(emptyArchiveQuery),
@@ -47,12 +52,14 @@ export function Archive({
   const running = useRef<AbortController | null>(null),
     expire = useRef(onExpire);
   expire.current = onExpire;
+  const deepPatient = deepLink?.patientId,
+    deepDepartment = deepLink?.departmentId;
   useEffect(() => {
     setPage(null);
     setSelected(null);
     setError("");
     setProgress(null);
-    if (!branch) return;
+    if (!branch || deepPatient) return;
     const c = new AbortController();
     running.current = c;
     setLoading(true);
@@ -81,7 +88,47 @@ export function Archive({
       c.abort();
       if (running.current === c) running.current = null;
     };
-  }, [api, branch, request, zone]);
+  }, [api, branch, request, zone, deepPatient]);
+  useEffect(() => {
+    if (!deepPatient) return;
+    setPage(null);
+    setSelected(null);
+    setError("");
+    setProgress(null);
+    if (!branch) {
+      setError("Для архивной ссылки сначала выберите филиал.");
+      return;
+    }
+    if (!api.find) {
+      setError("Этот источник данных не поддерживает прямой поиск архивной карты.");
+      return;
+    }
+    const c = new AbortController();
+    running.current = c;
+    setLoading(true);
+    api
+      .find(branch, deepPatient, deepDepartment, c.signal)
+      .then((record) => {
+        if (c.signal.aborted) return;
+        if (record) setSelected(record);
+        else
+          setError(
+            "Архивная карта по этой ссылке не найдена в выбранном филиале или недоступна с текущими правами.",
+          );
+      })
+      .catch((e) => {
+        if (c.signal.aborted) return;
+        if (e instanceof ApiError && e.kind === "Unauthorized") expire.current();
+        else setError(archiveError(e));
+      })
+      .finally(() => {
+        if (!c.signal.aborted) setLoading(false);
+      });
+    return () => {
+      c.abort();
+      if (running.current === c) running.current = null;
+    };
+  }, [api, branch, deepPatient, deepDepartment]);
   function search() {
     try {
       archivePredicate(draft, zone);
@@ -104,7 +151,10 @@ export function Archive({
         branch={branches.find((b) => b.id === branch)}
         zone={zone}
         demo={demo}
-        onBack={() => setSelected(null)}
+        onBack={() => {
+          setSelected(null);
+          onNavigate({ kind: "archive" });
+        }}
         onExpire={onExpire}
       />
     );
@@ -294,10 +344,31 @@ export function Archive({
           )}
           <div className="archive-list">
             {page.rows.map((row) => (
-              <button
+              <a
                 className="patient-card archive-row"
                 key={row.id}
-                onClick={() => setSelected(row)}
+                href={routeHref({
+                  kind: "archive-board",
+                  patientId: row.patientId,
+                  departmentId: row.departmentId || undefined,
+                })}
+                onClick={(event) => {
+                  if (
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  event.preventDefault();
+                  setSelected(row);
+                  onNavigate({
+                    kind: "archive-board",
+                    patientId: row.patientId,
+                    departmentId: row.departmentId || undefined,
+                  });
+                }}
               >
                 <span className="patient-card-top">
                   <PatientPhoto
@@ -329,7 +400,7 @@ export function Archive({
                     "Результат не указан"}
                   {row.department ? ` · ${row.department}` : ""}
                 </span>
-              </button>
+              </a>
             ))}
           </div>
           <Pager

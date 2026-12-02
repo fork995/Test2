@@ -25,6 +25,18 @@ import { DischargeDialog } from "./DischargeDialog";
 import { TransferDialog } from "./TransferDialog";
 import { BelongingsPanel } from "./BelongingsPanel";
 import { PatientEntityDialog } from "./PatientEntityDialog";
+import { PatientEditDialog } from "./PatientEditDialog";
+import { SeverityDialog } from "./SeverityDialog";
+import { TreatmentSheetsPanel } from "./TreatmentSheetsPanel";
+import { InfusionVolumeDialog } from "./InfusionVolumeDialog";
+import { BranchSettings } from "./BranchSettings";
+import {
+  navigate,
+  parseRoute,
+  routeHref,
+  ROUTE_EVENT,
+  type AppRoute,
+} from "./routes";
 import { SeverityBadge } from "./patientPresentation";
 import { PatientPhoto } from "./PatientPhoto";
 import { PatientPhotoDialog } from "./PatientPhotoDialog";
@@ -63,6 +75,19 @@ import {
   summaryForHour,
 } from "./scheduleEngine";
 type Tab = "patients" | "general" | "archive" | "settings";
+function tabForRoute(route: AppRoute, fallback: Tab = "general"): Tab {
+  if (
+    route.kind === "patients" ||
+    route.kind === "patient-board" ||
+    route.kind === "patient-belongings"
+  )
+    return "patients";
+  if (route.kind === "archive" || route.kind === "archive-board")
+    return "archive";
+  if (route.kind === "settings") return "settings";
+  if (route.kind === "home") return "general";
+  return fallback;
+}
 const FILTERS = [
   ["ALL", "Все назначения"],
   ["MEDICATION", "Препараты"],
@@ -85,6 +110,18 @@ export function Workspace({
   onExpire: (message?: string) => void;
   onLogout: () => void;
 }) {
+  const [route, setRoute] = useState<AppRoute>(() => parseRoute());
+  useEffect(() => {
+    const update = () => setRoute(parseRoute());
+    window.addEventListener("popstate", update);
+    window.addEventListener(ROUTE_EVENT, update);
+    return () => {
+      window.removeEventListener("popstate", update);
+      window.removeEventListener(ROUTE_EVENT, update);
+    };
+  }, []);
+  const [availableBranches, setAvailableBranches] = useState(branches);
+  useEffect(() => setAvailableBranches(branches), [branches]);
   const [location, setLocation] = useState(() =>
     initialDepartment(
       branches,
@@ -94,7 +131,7 @@ export function Workspace({
   );
   const [preferenceWarning, setPreferenceWarning] = useState("");
   const { branchId, departmentId } = location;
-  const branch = branches.find((b) => b.id === branchId);
+  const branch = availableBranches.find((b) => b.id === branchId);
   const selectors = (
     <section className="selectors compact-selectors">
       <label>
@@ -103,7 +140,7 @@ export function Workspace({
           aria-label="Филиал"
           value={branchId}
           onChange={(e) => {
-            const next = branches.find((b) => b.id === e.target.value);
+            const next = availableBranches.find((b) => b.id === e.target.value);
             setLocation({
               branchId: next?.id ?? "",
               departmentId: "",
@@ -116,7 +153,7 @@ export function Workspace({
           <option value="" disabled>
             Выберите филиал
           </option>
-          {branches.map((b) => (
+          {availableBranches.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
             </option>
@@ -164,8 +201,10 @@ export function Workspace({
     <Department
       key={`${branchId}/${departmentId}`}
       source={source}
-      branches={branches}
+      branches={availableBranches}
+      onBranchesChanged={setAvailableBranches}
       initialTab={initialTab}
+      route={route}
       branch={branch}
       departmentId={departmentId}
       selectors={selectors}
@@ -186,7 +225,9 @@ function FemaleIcon() {
 function Department({
   source,
   branches,
+  onBranchesChanged,
   initialTab,
+  route,
   branch,
   departmentId,
   selectors,
@@ -197,7 +238,9 @@ function Department({
 }: {
   source: Source;
   branches: Branch[];
+  onBranchesChanged: (branches: Branch[]) => void;
   initialTab?: Tab;
+  route: AppRoute;
   branch?: Branch;
   departmentId: string;
   selectors: React.ReactNode;
@@ -206,6 +249,7 @@ function Department({
   onExpire: (message?: string) => void;
   onLogout: () => void;
 }) {
+  const [routeError, setRouteError] = useState("");
   const [detailDiagnostics, setDetailDiagnostics] = useState(false);
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [writeEnabled, setWriteEnabled] = useState(
@@ -224,6 +268,9 @@ function Department({
   const [patientEntity, setPatientEntity] = useState<{
     patient?: Patient;
   } | null>(null);
+  const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
+  const [severityPatient, setSeverityPatient] = useState<Patient | null>(null);
+  const [reportPatient, setReportPatient] = useState<Patient | null>(null);
   const [prescriptionEdit, setPrescriptionEdit] = useState<{
     patient: Patient;
     chain?: import("./model").Chain;
@@ -250,15 +297,21 @@ function Department({
     source.discharge?.setEnabled(writeEnabled);
     source.transfer?.setEnabled(writeEnabled);
     source.entities?.setEnabled(writeEnabled);
+    source.treatmentSheets?.setEnabled(writeEnabled);
+    source.branchSettings?.setEnabled(writeEnabled);
     return () => {
       source.prescriptions?.setEnabled(false);
       source.results?.setEnabled(false);
       source.discharge?.setEnabled(false);
       source.transfer?.setEnabled(false);
       source.entities?.setEnabled(false);
+      source.treatmentSheets?.setEnabled(false);
+      source.branchSettings?.setEnabled(false);
     };
   }, [source, writeEnabled]);
-  const [tab, setTab] = useState<Tab>(initialTab ?? "general"),
+  const [tab, setTab] = useState<Tab>(() =>
+      tabForRoute(route, initialTab ?? "general"),
+    ),
     [selected, setSelected] = useState<Patient | null>(null),
     [patientActionsOpen, setPatientActionsOpen] = useState(false),
     [mode, setMode] = useState<"feed" | "grid">("feed");
@@ -333,6 +386,54 @@ function Department({
       ),
     [patients, unknown],
   );
+  const routeKey =
+    route.kind === "patient-board" || route.kind === "patient-belongings"
+      ? `${route.kind}:${route.patientId}`
+      : route.kind === "archive-board"
+        ? `${route.kind}:${route.departmentId ?? ""}:${route.patientId}`
+        : route.kind === "unknown"
+          ? `${route.kind}:${route.path}`
+          : route.kind;
+  useEffect(() => {
+    const nextTab = tabForRoute(route, initialTab ?? "general");
+    setTab(nextTab);
+    setSelection(null);
+    setRouteError("");
+    if (route.kind === "patient-board" || route.kind === "patient-belongings") {
+      if (patientsLoading) return;
+      const match = patients.find((patient) => patient.id === route.patientId);
+      if (!match) {
+        setSelected(null);
+        setRouteError(
+          "Пациент из ссылки не найден в выбранном отделении или недоступен текущему пользователю.",
+        );
+        return;
+      }
+      setSelected(match);
+    } else if (nextTab !== "patients" || route.kind === "patients") {
+      setSelected(null);
+      setPatientActionsOpen(false);
+    }
+    if (route.kind === "unknown")
+      setRouteError("Неизвестный или небезопасный URL. Выберите раздел приложения.");
+  }, [initialTab, routeKey]);
+  useEffect(() => {
+    if (
+      patientsLoading ||
+      selected ||
+      (route.kind !== "patient-board" && route.kind !== "patient-belongings")
+    )
+      return;
+    const match = patients.find((patient) => patient.id === route.patientId);
+    if (match) {
+      setSelected(match);
+      setRouteError("");
+    } else {
+      setRouteError(
+        "Пациент из ссылки не найден в выбранном отделении или недоступен текущему пользователю.",
+      );
+    }
+  }, [patientsLoading, routeKey, selected?.id]);
   useEffect(() => {
     if (tab === "general")
       active.forEach((p) => {
@@ -395,6 +496,7 @@ function Department({
     setHistory(false);
     setTab("patients");
     setSelection(null);
+    navigate({ kind: "patient-board", patientId: p.id });
   };
   const changeTab = (next: Tab) => {
     setSelection(null);
@@ -403,6 +505,15 @@ function Department({
       setPatientActionsOpen(false);
     }
     setTab(next);
+    navigate(
+      next === "patients"
+        ? { kind: "patients" }
+        : next === "archive"
+          ? { kind: "archive" }
+          : next === "settings"
+            ? { kind: "settings" }
+            : { kind: "home" },
+    );
   };
   const selectedData = selected ? snapshot.get(selected.cardId) : undefined;
   const errors = active.filter(
@@ -666,6 +777,18 @@ function Department({
           message={writeNotice}
           onExpire={clearWriteNotice}
         />
+        {routeError && (
+          <section className="panel" role="alert">
+            <p className="error">{routeError}</p>
+            <button
+              type="button"
+              className="secondary full"
+              onClick={() => navigate({ kind: "patients" })}
+            >
+              Открыть список пациентов
+            </button>
+          </section>
+        )}
         {source.demo && (
           <p className="demo-banner">
             ДЕМО · Вымышленные данные · без запросов к API
@@ -680,6 +803,15 @@ function Department({
               zone={zone}
               demo={source.demo}
               onExpire={() => expire.current()}
+              deepLink={
+                route.kind === "archive-board"
+                  ? {
+                      patientId: route.patientId,
+                      departmentId: route.departmentId,
+                    }
+                  : undefined
+              }
+              onNavigate={(target) => navigate(target)}
             />
           ) : (
             <p className="notice">Архив недоступен в этом источнике данных.</p>
@@ -689,7 +821,7 @@ function Department({
             <div className="page-title">
               <h1>Настройки</h1>
               <span className="read-badge">
-                v0.5.1 · {writeEnabled ? "Редактирование" : "Просмотр"}
+                v0.6.0 · {writeEnabled ? "Редактирование" : "Просмотр"}
               </span>
             </div>
             <section className="panel">
@@ -699,6 +831,18 @@ function Department({
                 <p className="micro warning">{preferenceWarning}</p>
               )}
             </section>
+            {branch && source.branchSettings && (
+              <BranchSettings
+                branch={branch}
+                service={source.branchSettings}
+                enabled={writeEnabled}
+                onExpire={() => expire.current()}
+                onSaved={(nextBranches, message) => {
+                  onBranchesChanged(nextBranches);
+                  setWriteNotice(message);
+                }}
+              />
+            )}
             <section className="panel">
               <h2>Подключение</h2>
               <p>{source.demo ? "Локальное демо" : "Подключено"}</p>
@@ -739,6 +883,8 @@ function Department({
                       source.discharge?.setEnabled(e.target.checked);
                       source.transfer?.setEnabled(e.target.checked);
                       source.entities?.setEnabled(e.target.checked);
+                      source.treatmentSheets?.setEnabled(e.target.checked);
+                      source.branchSettings?.setEnabled(e.target.checked);
                       setWriteEnabled(e.target.checked);
                       setWriteNotice("");
                       setEditingPreferenceWarning(
@@ -1002,11 +1148,22 @@ function Department({
                 const meta = [p.species && "species", (p.gender === "MALE" || p.gender === "FEMALE") && "gender", p.weight && "weight"].filter(Boolean);
                 return (
                   <article className="patient-tile" key={p.id}>
-                    <button
-                      type="button"
+                    <a
                       className="patient-card"
+                      href={routeHref({ kind: "patient-board", patientId: p.id })}
                       aria-label={`Открыть карту пациента ${p.name}`}
-                      onClick={() => openPatient(p)}
+                      onClick={(event) => {
+                        if (
+                          event.button !== 0 ||
+                          event.metaKey ||
+                          event.ctrlKey ||
+                          event.shiftKey ||
+                          event.altKey
+                        )
+                          return;
+                        event.preventDefault();
+                        openPatient(p);
+                      }}
                     >
                       <span className="patient-card-photo">
                         <PatientPhoto patient={p} demo={source.demo} />
@@ -1050,7 +1207,7 @@ function Department({
                           ))}
                         </span>
                       </span>
-                    </button>
+                    </a>
                     <button
                       type="button"
                       className="patient-card-menu"
@@ -1075,7 +1232,15 @@ function Department({
         ) : selected && tab === "patients" ? (
           <>
             <PatientHero patient={selected} demo={source.demo} showActions={patientActionsOpen}
-              onBack={() => { setSelected(null); setPatientActionsOpen(false); }}
+              initialPane={route.kind === "patient-belongings" ? "belongings" : undefined}
+              onPaneNavigate={(pane) =>
+                navigate(
+                  pane === "belongings"
+                    ? { kind: "patient-belongings", patientId: selected.id }
+                    : { kind: "patient-board", patientId: selected.id },
+                )
+              }
+              onBack={() => { setSelected(null); setPatientActionsOpen(false); navigate({ kind: "patients" }); }}
               onPhotoEdit={writeEnabled ? () => setPhotoPatient(selected) : undefined}
               onRefresh={() => void store.request(selected.cardId, true)}
               refreshing={selectedData?.phase === "queued" || selectedData?.phase === "loading"}
@@ -1136,6 +1301,42 @@ function Department({
                     Перевести в другое отделение
                   </button>
                 )}
+                {source.entities?.update && (
+                  <button
+                    className="secondary"
+                    disabled={
+                      !writeEnabled ||
+                      patientsLoading ||
+                      refreshingAll ||
+                      !!editing
+                    }
+                    onClick={() => {
+                      dischargingRef.current = true;
+                      setEditingPatient(selected);
+                      setWriteNotice("");
+                    }}
+                  >
+                    Личные данные
+                  </button>
+                )}
+                {source.entities?.setSeverity && (
+                  <button
+                    className="secondary"
+                    disabled={
+                      !writeEnabled ||
+                      patientsLoading ||
+                      refreshingAll ||
+                      !!editing
+                    }
+                    onClick={() => {
+                      dischargingRef.current = true;
+                      setSeverityPatient(selected);
+                      setWriteNotice("");
+                    }}
+                  >
+                    Изменить тяжесть
+                  </button>
+                )}
                 {source.entities && (
                   <button
                     className="quiet small danger-text"
@@ -1160,7 +1361,25 @@ function Department({
                 )}
               </details>
             )}
-            </PatientHero>            {periodBar}
+            </PatientHero>
+            {source.treatmentSheets && (
+              <TreatmentSheetsPanel
+                patient={selected}
+                zone={zone}
+                service={source.treatmentSheets}
+                enabled={writeEnabled}
+                onRefresh={() => setPatientsRefresh((value) => value + 1)}
+                onExpire={() => expire.current()}
+                onSaved={(receipt, message) => {
+                  setPatients(receipt.patients);
+                  setPatientsTime(Date.now());
+                  setSelected(receipt.patient);
+                  setWriteNotice(message);
+                  void store.request(receipt.patient.cardId, true);
+                }}
+              />
+            )}
+            {periodBar}
             <div className="view-switch" aria-label="Вид назначений">
               <button
                 className={mode === "feed" ? "active" : ""}
@@ -1190,6 +1409,14 @@ function Department({
                 }}
               >
                 + Назначение
+              </button>
+            )}
+            {source.reports && (
+              <button
+                className="secondary small"
+                onClick={() => setReportPatient(selected)}
+              >
+                ООИТ · объём инфузии
               </button>
             )}
             <DataState
@@ -1539,6 +1766,55 @@ function Department({
             dischargingRef.current = false;
             setWriteNotice("Пациент удалён");
           }}
+        />
+      )}
+      {editingPatient && source.entities?.update && branch && (
+        <PatientEditDialog
+          patient={editingPatient}
+          branch={branch}
+          zone={zone}
+          service={source.entities}
+          onClose={() => {
+            setEditingPatient(null);
+            dischargingRef.current = false;
+          }}
+          onExpire={() => expire.current()}
+          onSaved={(receipt) => {
+            setPatients(receipt.patients);
+            setPatientsTime(Date.now());
+            setSelected(receipt.patient);
+            setEditingPatient(null);
+            dischargingRef.current = false;
+            setWriteNotice("Личные данные подтверждены сервером");
+          }}
+        />
+      )}
+      {severityPatient && source.entities?.setSeverity && (
+        <SeverityDialog
+          patient={severityPatient}
+          service={source.entities}
+          onClose={() => {
+            setSeverityPatient(null);
+            dischargingRef.current = false;
+          }}
+          onExpire={() => expire.current()}
+          onSaved={(receipt) => {
+            setPatients(receipt.patients);
+            setPatientsTime(Date.now());
+            setSelected(receipt.patient);
+            setSeverityPatient(null);
+            dischargingRef.current = false;
+            setWriteNotice("Тяжесть подтверждена сервером");
+          }}
+        />
+      )}
+      {reportPatient && source.reports && (
+        <InfusionVolumeDialog
+          patient={reportPatient}
+          zone={zone}
+          api={source.reports}
+          onClose={() => setReportPatient(null)}
+          onExpire={() => expire.current()}
         />
       )}
       {selection && (

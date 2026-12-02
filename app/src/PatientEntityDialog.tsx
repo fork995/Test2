@@ -199,6 +199,7 @@ export function PatientEntityDialog({
               <p className="micro">Начало лечения: {zone}.</p>
               <div className="patient-create-grid">
                 {input("name", "Кличка", true)}
+                {input("cardNumber", "Номер карты")}
                 {input("species", "Вид животного", true)}
                 {input("breed", "Порода", true)}
                 {choice("gender", "Пол", GENDERS)}

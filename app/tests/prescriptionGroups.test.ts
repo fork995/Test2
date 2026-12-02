@@ -86,7 +86,9 @@ it("solution components use original contract and block ambiguous maintenance br
       },
     }),
   ).toBe(10);
-  expect(solutionRate({ weightKg: 21, maintenance: true })).toBeNull();
+  expect(solutionRate({ weightKg: 21, maintenance: true })).toBeCloseTo(
+    (21 * Math.pow(30, 0.75)) / 24,
+  );
   for (const value of [0, -1, NaN, Infinity])
     expect(
       solutionRate({ weightKg: 4, maintenance: false, scarce: { value } }),

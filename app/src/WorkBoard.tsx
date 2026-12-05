@@ -45,9 +45,11 @@ const rowId = (row: Row) => row.key;
 const WorkRow = memo(function WorkRow({
   row,
   zone,
+  headingHour,
   onSelect,
 }: {
   row: Row;
+  headingHour?: number;
   zone: string;
   onSelect: (s: Selection) => void;
 }) {
@@ -80,7 +82,9 @@ const WorkRow = memo(function WorkRow({
       }
     >
       <span className="work-row-top">
-        <time>{row.at === null ? "Уточнить" : formatTime(row.at, zone)}</time>
+        {(headingHour === undefined || row.at !== headingHour) && (
+          <time>{row.at === null ? "Уточнить" : formatTime(row.at, zone)}</time>
+        )}
         <strong>{row.patientName ? `${row.patientName} · ` : ""}{clinicalTitle(row.index.chain, row.revision)}</strong>
         {warnings.length > 0 && (
           <span
@@ -421,7 +425,7 @@ export function WorkBoard({
             <strong>{group.patient.name}</strong><span className="compact-feed-patient-count">{group.rows.length}</span><span aria-hidden="true">{open ? "⌃" : "⌄"}</span>
           </button>
         </div>
-        {open && <WindowedList items={group.rows} id={rowId} render={row => <WorkRow row={row} zone={zone} onSelect={selection => onSelect({ ...selection, patient: group.patient })} />}/>} 
+        {open && <WindowedList items={group.rows} id={rowId} render={row => <WorkRow row={row} zone={zone} headingHour={hour ?? (bucket === "current" ? start : bucket === "next" ? start + HOUR : undefined)} onSelect={selection => onSelect({ ...selection, patient: group.patient })} />}/>}
       </section>;
     });
   }
@@ -431,7 +435,7 @@ export function WorkBoard({
   );
   const compactPastCount = displayed.filter(item => bucketAt(item.slot.at) === "overdue").length;
   return (
-    <div className="work-board">
+    <div className={compact && !history ? "work-board general-feed-board" : "work-board"}>
       {incomplete && (
         <p className="schedule-alert" role="status">
           Рабочий список неполон
@@ -445,8 +449,45 @@ export function WorkBoard({
       )}
       {compact && !history ? <>
         <nav className="compact-feed-filters" aria-label="Фильтр заданий">{([["all", "Все", working.length], ["required", "Требуют", working.filter(x => x.state === "unmarked").length], ["missed", "Пропущенные", missedCount]] as const).map(([value,label,total]) => <button key={value} className={feedFilter === value ? "active" : ""} aria-pressed={feedFilter === value} onClick={() => setFeedFilter(value)}>{label} · {total}</button>)}</nav>
-        <section className={`time-block past-block${missedCount ? " has-overdue" : ""}`}><button className="time-toggle" aria-expanded={pastOpen} onClick={() => setPastOpen(v=>!v)}>⚠ Пропущенные <span>{missedCount}{feedFilter === "all" && uncertainPast ? ` · не определено: ${uncertainPast}` : ""} {pastOpen ? "⌃" : "⌄"}</span></button>{pastOpen && (compactPastCount ? compactRows("overdue") : <p className="work-empty">Нет назначений.</p>)}</section>
-        {feedFilter !== "missed" && <><section className="time-block current-block"><h2>Сейчас · {formatTime(start,zone)} <span data-status={hourDone(start) ? "done" : "planned"}>{compactItems("current").length}</span></h2>{compactRows("current")}{!compactItems("current").length && hourDone(start) && <p className="work-empty">Все рассчитанные назначения имеют отметку.</p>}</section><section className="time-block next-block"><h2>Следующий час · {formatTime(start + HOUR,zone)} <span data-status={hourDone(start + HOUR) ? "done" : "planned"}>{compactItems("next").length}</span></h2>{compactRows("next")}{!compactItems("next").length && hourDone(start + HOUR) && <p className="work-empty">Все рассчитанные назначения имеют отметку.</p>}</section><section className="time-block later-block"><button className="time-toggle" aria-expanded={laterOpen} onClick={() => setLaterOpen(v=>!v)}>Позже в смене <span>{compactItems("later").length} {laterOpen ? "⌃" : "⌄"}</span></button>{laterOpen && compactLaterHours.map(hour => <div key={hour}><h3>{formatDate(hour,zone)} · {formatTime(hour,zone)}</h3>{compactRows("later",hour)}</div>)}</section></>}
+        {compactPastCount > 0 && (
+          <section className={`time-block past-block${missedCount ? " has-overdue" : ""}`}>
+            <button className="time-toggle" aria-expanded={pastOpen} onClick={() => setPastOpen(v => !v)}>
+              {missedCount ? "Пропущенные" : "Прошлые назначения"}
+              <span>{missedCount > 0 && missedCount}{feedFilter === "all" && uncertainPast > 0 && ` · не определено: ${uncertainPast}`} {pastOpen ? "⌃" : "⌄"}</span>
+            </button>
+            {pastOpen && compactRows("overdue")}
+          </section>
+        )}
+        {feedFilter === "missed" && compactPastCount === 0 && (
+          <p className="work-empty">Нет пропущенных назначений.</p>
+        )}
+        {feedFilter !== "missed" && <>
+          {([
+            ["current", start, "Сейчас"],
+            ["next", start + HOUR, "Следующий час"],
+          ] as const).map(([bucket, hour, label]) => {
+            const count = compactItems(bucket).length;
+            const done = hourDone(hour);
+            return <section className={`time-block ${bucket}-block`} key={bucket}>
+              <h2>{label} · {formatTime(hour, zone)} <span data-status={done ? "done" : "planned"}>{count}</span></h2>
+              {compactRows(bucket)}
+              {!count && done && <p className="work-empty">Все рассчитанные назначения имеют отметку.</p>}
+            </section>;
+          })}
+          <section className="time-block later-block">
+            <button className="time-toggle" aria-expanded={laterOpen} onClick={() => setLaterOpen(v => !v)}>
+              Позже в смене <span>{compactItems("later").length} {laterOpen ? "⌃" : "⌄"}</span>
+            </button>
+            {laterOpen && compactLaterHours.map((hour, index) => {
+              const date = formatDate(hour, zone);
+              const showDate = index === 0 || date !== formatDate(compactLaterHours[index - 1], zone);
+              return <div key={hour}>
+                <h3>{showDate && `${date} · `}{formatTime(hour, zone)}</h3>
+                {compactRows("later", hour)}
+              </div>;
+            })}
+          </section>
+        </>}
       </> : history ? (
         <section className="work-history">
           <h2>История отметок</h2>

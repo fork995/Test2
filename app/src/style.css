@@ -2788,3 +2788,43 @@ input:not([type=checkbox]):not([type=radio]), select, textarea { background:var(
 .bottom-sheet dt, .bottom-sheet dd, .sheet-header .eyebrow { color:var(--warm-muted); }
 .bottom-sheet dd { color:var(--warm-text); }
 .revision-detail, .bottom-sheet dl, .patient-heading, .diagnosis { border-color:var(--warm-border); }
+
+.general-feed-board .time-block {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding-inline: 0;
+}
+.general-feed-board .time-block > h2,
+.general-feed-board .time-toggle,
+.general-feed-board .compact-feed-patient-head {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.general-feed-board .compact-feed-patient + .compact-feed-patient {
+  border-top: 1px solid var(--warm-border);
+  margin-top: 0;
+}
+.general-feed-board .work-item {
+  border-width: 1px 0 0 3px;
+  border-color: var(--warm-border);
+  border-left-color: var(--prescription-color);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.general-feed-board .work-item:focus-visible,
+.general-feed-board button:focus-visible {
+  outline-offset: -2px;
+}
+.general-feed-heading .feed-refresh-status {
+  margin-inline-start: auto;
+  min-width: 0;
+  color: var(--warm-muted);
+  font-size: 0.8125rem;
+  text-align: end;
+}
+.general-feed-heading .feed-refresh {
+  margin-inline-start: 8px;
+}

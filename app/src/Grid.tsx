@@ -353,7 +353,7 @@ export function Grid({
         </div>
         <div className="grid-body" style={{ height: grouped.height }}>
           {grouped.rows.slice(first, last).map((row, i) => row.kind === "heading" ? (
-            <div key={`group:${row.label}`} role="row" aria-rowindex={first + i + 2} className="grid-category" style={{ top: row.top, height: row.type && onCreate ? 44 : 28 }}><span role="rowheader">{row.label}</span>{row.type && onCreate && <button className="grid-add" type="button" aria-label={`Добавить: ${row.label}`} onClick={() => onCreate(row.type!)}>+</button>}</div>
+            <div key={`group:${row.label}`} role="row" aria-rowindex={first + i + 2} className="grid-category" style={{ top: row.top, height: row.type && onCreate ? 44 : 28 }}><div style={{ position: "sticky", left: 0, width: row.type && onCreate ? Math.max(viewport.nameWidth, 190) : viewport.nameWidth, height: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", background: "inherit", boxSizing: "border-box" }}><span role="rowheader" style={{ position: "static", height: "auto", minWidth: 0, whiteSpace: "normal" }}>{row.label}</span>{row.type && onCreate && <button className="grid-add" type="button" style={{ flex: "0 0 44px", marginLeft: 0, fontSize: 24, color: "var(--warm-accent, currentColor)" }} aria-label={`Добавить: ${row.label}`} onClick={() => onCreate(row.type!)}>+</button>}</div></div>
           ) : (
             <GridRow key={row.index.chain.id} index={row.index} position={row.top} height={row.height} rowNumber={first + i} ticks={ticks} end={end} zone={zone} now={now} onSelect={onSelect} fromColumn={fromColumn} toColumn={toColumn} />
           ))}

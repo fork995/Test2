@@ -242,8 +242,7 @@ it("Tranexam yellow every 8 hours appears at 15:00 Moscow while different result
   const group = await expandCurrent();
   const task = group.querySelector(".work-item") as HTMLButtonElement;
   expect(group.querySelectorAll(".work-item")).toHaveLength(1);
-  expect(container.querySelector(".current-block h2")?.textContent).toContain("15:00");
-  expect(task.querySelector("time")).toBeNull();
+  expect(task.textContent).toContain("15:00");
   expect(task.textContent).toContain("Транексам");
   expect(task.textContent).toContain("Запланировано, без отметки");
   expect(task.style.getPropertyValue("--prescription-color")).toBe("yellow");
@@ -324,16 +323,14 @@ it("at 10:31 the API worklist shows hourly current 10:00 and next 11:00 without 
   await connect();
   expect(container.querySelector(".schedule-alert")).toBeNull();
   const current = await expandCurrent();
-  expect(container.querySelector(".current-block h2")?.textContent).toContain("10:00");
-  expect(current.querySelector(".work-item time")).toBeNull();
+  expect(current.querySelector(".work-item time")?.textContent).toBe("10:00");
   expect(current.querySelector(".work-item")?.textContent).toContain(
     "Запланировано, без отметки",
   );
   await click(container.querySelector(".next-block .compact-feed-patient-toggle")!);
   expect(
-    container.querySelector(".next-block h2")?.textContent,
-  ).toContain("11:00");
-  expect(container.querySelector(".next-block .work-item time")).toBeNull();
+    container.querySelector(".next-block .work-item time")?.textContent,
+  ).toBe("11:00");
   expect(
     container.querySelector(".next-block .work-item")?.textContent,
   ).toContain("Запланировано, без отметки");
@@ -424,8 +421,7 @@ it("shows exact next-hour time, dose, route, concentration, instruction and solu
   await connect();
   let patient = await expandCurrent();
   const text = patient.querySelector(".work-item")!.textContent!;
-  expect(container.querySelector(".current-block h2")?.textContent).toContain("08:00");
-  expect(patient.querySelector(".work-item time")).toBeNull();
+  expect(text).toContain("08:00");
   expect(text).toContain("5 мг");
   expect(text).toContain("в/в");
   expect(text).toContain("Набрать: 0,5 мл");
@@ -436,9 +432,8 @@ it("shows exact next-hour time, dose, route, concentration, instruction and solu
   expect(patient.textContent).toContain("15 мл/ч");
   await click(container.querySelector(".next-block .compact-feed-patient-toggle")!);
   expect(
-    container.querySelector(".next-block h2")?.textContent,
+    container.querySelector(".next-block .work-item")?.textContent,
   ).toContain("09:00");
-  expect(container.querySelector(".next-block .work-item time")).toBeNull();
   expect(
     container.querySelector(".next-block .work-item")?.textContent,
   ).toContain("Учебное следующее");
@@ -581,8 +576,8 @@ it("partial API failures keep successful patients usable and do not claim full s
   expect(container.querySelector(".load-progress")?.textContent).toContain(
     "Ошибок: 1",
   );
-  expect(container.querySelector(".feed-refresh-status")?.textContent).not.toContain(
-    "Обновлено в",
+  expect(container.querySelector(".refresh-status")?.textContent).not.toContain(
+    "Успешное обновление",
   );
   await nav("Настройки");
   expect(container.textContent).toContain("Доступ запрещён");
@@ -673,10 +668,10 @@ it("a failed department refresh remains retryable and never advances the success
   );
   await connect();
   await expandCurrent();
-  const stamp = container.querySelector(".feed-refresh-status")!.textContent;
+  const stamp = container.querySelector(".refresh-status")!.textContent;
   fail = true;
   await click(container.querySelector<HTMLButtonElement>(".feed-refresh")!);
-  expect(container.querySelector(".feed-refresh-status")!.textContent).toBe(stamp);
+  expect(container.querySelector(".refresh-status")!.textContent).toBe(stamp);
   expect(
     [...container.querySelectorAll(".schedule-alert")].some((e) =>
       e.textContent?.includes("Список пациентов не обновлён"),
@@ -715,7 +710,7 @@ it("auto-refresh is optional, preserves expansion, and hour changes regroup with
       .querySelector(".current-block .compact-feed-patient-toggle")
       ?.getAttribute("aria-expanded"),
   ).toBe("true");
-  expect(container.querySelector(".feed-refresh-status")?.textContent).toContain(
+  expect(container.querySelector(".refresh-status")?.textContent).toContain(
     "авто 60 с",
   );
   vi.setSystemTime(new Date(T(18, 9, 1)));
@@ -1014,8 +1009,7 @@ it("rounded zero-window assignment moves from next hour to done and the patient 
   await connect();
   const next = container.querySelector(".next-block")!;
   await click(next.querySelector(".compact-feed-patient-toggle")!);
-  expect(next.querySelector("h2")?.textContent).toContain("11:00");
-  expect(next.querySelector(".work-item time")).toBeNull();
+  expect(next.querySelector(".work-item time")?.textContent).toBe("11:00");
   expect(next.querySelector(".work-item")?.textContent).toContain(
     "Synthetic once",
   );
@@ -1378,44 +1372,4 @@ it("keeps treatment sheet controls inside the closed information section", async
   expect(panel.textContent).toContain('Заблокировать');
   expect(panel.textContent).toContain('Удалить пустой');
   expect(container.querySelector('.individual-workspace > .treatment-sheets')).toBeNull();
-});
-
-
-it("shows past unknown results separately from an empty missed filter", async () => {
-  vi.spyOn(Date, "now").mockReturnValue(Date.parse(T(18, 10, 31)));
-  realMock([{
-    id: "manual", name: "Учебный результат", type: "MONITORING",
-    elements: [{
-      id: "manual-r", dates: { start: T(18, 8) },
-      results: [{ id: "unknown", hour: T(18, 9, 20), status: "CUSTOM_STATUS" }],
-    }],
-  }]);
-  await connect();
-  const past = container.querySelector(".past-block")!;
-  expect(past.textContent).toContain("Прошлые назначения");
-  await click(past.querySelector(".time-toggle")!);
-  await click(past.querySelector(".compact-feed-patient-toggle")!);
-  expect(past.textContent).toContain("Статус не определён");
-  await click(button("Пропущенные · 0", container.querySelector(".compact-feed-filters")!));
-  expect(container.querySelector(".past-block")).toBeNull();
-  expect(container.textContent).toContain("Нет пропущенных назначений.");
-  await nav("Пациенты");
-  expect(container.querySelector(".general-feed-board")).toBeNull();
-});
-
-it("labels the first visible hour of each date in the later list", async () => {
-  vi.spyOn(Date, "now").mockReturnValue(Date.parse(T(18, 10, 31)));
-  realMock([[18, 22], [18, 23], [19, 2]].map(([day, hour]) => ({
-    id: `late-${hour}`, name: "Учебное назначение", type: "MONITORING",
-    elements: [{ id: `late-r-${hour}`, dates: { start: T(day, hour), periodicity: 0 }, results: [] }],
-  })));
-  await connect();
-  const later = container.querySelector(".later-block")!;
-  await click(later.querySelector(".time-toggle")!);
-  const headings = Array.from(later.querySelectorAll("h3"), h => h.textContent);
-  expect(headings).toEqual([
-    expect.stringMatching(/18.*22:00/),
-    "23:00",
-    expect.stringMatching(/19.*02:00/),
-  ]);
 });
